@@ -1,7 +1,7 @@
 # Character Wizard: design
 
 Date: 2026-11-11
-Status: approved in conversation, awaiting written review. Milestone 2 decisions added 2026-11-11 (sections 4, 5, 6, 8, 10, 12, 15 and 17). Milestone 3 decisions added 2026-11-18 (sections 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16 and 17). Details settled by the Part A reviews added 2026-11-19 (sections 5.2, 5.3, 10.5, 11 and 12). The Features page added 2026-11-21 (sections 2, 4, 5, 10, 13, 14, 15, 16 and 17), approved in conversation and awaiting written review. Details settled while Part B's plan was revised added 2026-11-22 (sections 5.3, 5.4, 5.5, 10.4 and 12), awaiting review. Details settled by the Part B reviews added 2026-11-22 (sections 5.4, 8, 10.1, 10.3, 10.4 and 10.6), awaiting review.
+Status: approved in conversation, awaiting written review. Milestone 2 decisions added 2026-11-11 (sections 4, 5, 6, 8, 10, 12, 15 and 17). Milestone 3 decisions added 2026-11-18 (sections 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16 and 17). Details settled by the Part A reviews added 2026-11-19 (sections 5.2, 5.3, 10.5, 11 and 12). The Features page added 2026-11-21 (sections 2, 4, 5, 10, 13, 14, 15, 16 and 17), approved in conversation and awaiting written review. Details settled while Part B's plan was revised added 2026-11-22 (sections 5.3, 5.4, 5.5, 10.4 and 12), awaiting review. Details settled by the Part B reviews added 2026-11-22 (sections 5.4, 8, 10.1, 10.3, 10.4 and 10.6), awaiting review. Milestone 4 decisions added 2026-11-25 (sections 2, 5.1 to 5.5, 6, 8, 9, 10, 11, 12, 14, 15, 16 and 17), approved in conversation and awaiting written review.
 
 ## 1. Purpose
 
@@ -29,10 +29,13 @@ The app is built for any D&D Beyond character, not for the characters used to te
 | Who may use it | Anyone can sign in with Discord. A new account can do nothing until a table admin approves it in the app |
 | Table admin | Can open and edit every character at the table, exactly as its owner can |
 | Edits | A player's changes are layered over the imported sheet by ability key and survive a re-import. Playing and arranging are separate modes |
-| Features | A third page, Features, lists every class and subclass feature, feat, species trait and option on the sheet, except those D&D Beyond hides on its own sheet. None of them is added to Combat or Explore by the app; the player chooses which ones are, feature by feature. Nothing is filtered out by name |
+| Features | A third page, Features, lists every class and subclass feature, feat, species trait and option on the sheet, except those D&D Beyond hides on its own sheet. None of them is added to Combat or Explore by the app; the player chooses which ones are, feature by feature. Nothing is filtered out by name. From milestone 4 the page labels a feature whose tags suit a view and offers a button that adds it |
 | Play tracking | The app tracks the turn (Action, Bonus Action, Reaction) and limited-use resources (spell slots, feature uses). Hit points and conditions stay on D&D Beyond or paper |
 | Suggestion intelligence | Deterministic rules plus tags. No machine learning and no LLM in this version |
-| Homebrew | First-class. Every ability is tagged from one of three sources: imported data, curated SRD data, or user edits. The engine reads only tags |
+| Row order | Rows the player arranged come first and never move. The rest are in suggested order, which is steady during play: it is worked out when the character is opened and changes at once only for a situation chip or an edit |
+| Suggested turns | A card in Combat. Each step has its own Use button, the same Use as the row's |
+| Learning | A fading tally of uses for each ability, and thumbs on suggested turns. Both are stored as items beside the edits. No record of each use is kept |
+| Homebrew | First-class. Every ability is tagged from one of four sources: user edits, imported data, curated SRD data or, failing those, its own roll. The engine reads only tags |
 | Architecture | Client-side engine. Sheet maths and suggestions run in the browser; Supabase stores data |
 | Layout | Phone first |
 | Mobile path | Capacitor wrapping the web app. React Native is not planned, because it would require rewriting the UI layer |
@@ -157,7 +160,7 @@ interface Ability {
   area: boolean;               // affects an area; from the import's area-of-effect data
   description: string;         // from the player's own sheet
   notes: string[];             // short facts shown on the row: "From {item}", "Not attuned: ..."
-  tagSource: 'import' | 'curated' | 'user' | 'none';
+  tagSource: 'import' | 'curated' | 'user' | 'roll' | 'none';   // 'roll' from milestone 4
 }
 ```
 
@@ -181,7 +184,37 @@ interface Ability {
 - Purpose tags for every class feature, levels 1 to 20, of all twelve SRD classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, Warlock, Wizard) and the one subclass the SRD includes for each.
 - The pairing rules in section 9.
 
-Curated entries are matched to imported features by D&D Beyond's definition ID where known and by name otherwise. A feature with no curated entry and no D&D Beyond tags starts untagged; this is the normal path for non-SRD subclasses, third-party content and homebrew.
+A feature with no curated entry and no D&D Beyond tags starts untagged, unless its roll says otherwise (below); this is the normal path for non-SRD subclasses, third-party content and homebrew.
+
+**Where tags come from (milestone 4).** An ability's tags come from the first of these that has any, and `tagSource` says which:
+
+1. `user`: the player's own edit (section 5.4).
+2. `import`: D&D Beyond's tags, on spells and weapons.
+3. `curated`: the curated list.
+4. `roll`: an ability left untagged whose roll is an attack, a save with damage, or damage only is tagged damage.
+
+**The curated list (milestone 4)** is one data file in `packages/rules`. It holds names and tags, and no rules text and no D&D Beyond ID.
+
+```ts
+interface CuratedFeature {
+  origin: string;                 // the class or subclass by name: "Cleric", "Life Domain"
+  feature: string;                // the feature by its SRD name: "Channel Divinity"
+  tags: Tag[];                    // empty: nothing to remember at the table
+  timing?: Timing;                // where an added feature lands; absent means passive
+  rows?: Record<string, Tag[]>;   // tags for one of the feature's rows, by words in the row's name
+}
+```
+
+- **Matching:** an entry matches a class or subclass feature, or an option under one, whose `originName` and `name` equal the entry's `origin` and `feature`. Case and surrounding spaces are ignored. The match is on the sheet's own names; in the eight fixtures a class feature's name is the SRD's (Rage, Second Wind, Channel Divinity, Font of Magic).
+- **Reaching the rows:** D&D Beyond names action rows in its own way ("Rage (Enter)", "Channel Divinity: Divine Spark"), so rows are not matched by name. An entry's tags go to each action in the feature's `playKeys` (section 5.5). A spell in `playKeys` keeps D&D Beyond's tags.
+- **Several rows of different purpose:** `rows` gives tags to the row whose name contains the given words ("Turn Undead": control), and the feature's other rows take the entry's own tags.
+- **The feature itself** takes the entry's tags and timing. They decide its label on the Features page (section 10.6) and where its row lands when the player adds it to a view (section 5.5).
+- **Nothing to remember:** an entry with no tags records that the feature was looked at and left untagged on purpose: its effect is already in the sheet's numbers (Unarmored Defense) or it is bookkeeping (Ability Score Improvement). A test can then tell a feature left out on purpose from one forgotten (section 14).
+- **The universal actions** carry tags in their own data: Attack is damage; Dash is movement; Disengage is movement and defence; Dodge is defence; Help is buff; Hide is defence and utility; Influence is social; Search, Study and Utilize are utility; Magic and Ready have none. Attack, Magic and Ready stand for other rows and are marked as never suggested in a turn (section 9.4).
+- **Not covered:** feats, species traits and backgrounds. They are tagged by the roll or by the player.
+- **The Explore rule reads these tags too.** An action the curated list tags utility, social or movement is listed in Explore by the rule of section 10.2, as a spell with those tags already is. Seven universal actions therefore appear in Explore as well as in Combat: Dash, Disengage, Hide, Influence, Search, Study and Utilize. The player can untick any of them.
+
+The code reads the file and never names a feature. A sheet the file says nothing about behaves as it did before milestone 4.
 
 ### 5.2 Stored data (Postgres)
 
@@ -191,8 +224,8 @@ Curated entries are matched to imported features by D&D Beyond's definition ID w
 | `characters` | `id` (text), `owner_id`, `ddb_character_id`, `name`, `raw_json`, `imported_at`, `updated_at`, `deleted`, `rev`. Ten live characters per owner, enforced by a trigger |
 | `character_items` | Keyed by (`character_id`, `kind`, `key`): `data` (jsonb), `updated_at`, `deleted`, `rev`. Everything attached to a character; the kinds are listed below |
 | `import_log` | `user_id`, `at`. One row per import, read only by the rate limit |
-| `usage_events` (milestone 4) | `id`, `character_id`, `ability_key`, `view`, `timing`, `plan_key`, `occurred_at` |
-| `feedback` (milestone 4) | Keyed by (`character_id`, `target_kind`, `target_key`): `useful`. `target_kind` is `ability` or `plan` |
+
+Milestone 4 adds no table. Usage and feedback are item kinds, below; an earlier draft of this section gave each a table of its own.
 
 **Character ID:** `ddb-{ddbCharacterId}-{ownerId}` for an imported character, so two devices that import the same character into the same account make the same record. A random UUID for JSON pasted with no D&D Beyond ID.
 
@@ -204,6 +237,10 @@ Curated entries are matched to imported features by D&D Beyond's definition ID w
 | `edit` | the ability key | an `AbilityEdit` (section 5.4) |
 | `custom` | the ability's `own:{uuid}` key | a `CustomAbility` (section 5.4) |
 | `order` | `combat`, `explore` or `features` | an array of ability keys, or of feature keys for `features` |
+| `usage` (milestone 4, Part C) | the ability key | `{ combat?: { count, at }, explore?: { count, at } }`: a fading tally for each view (section 9.6) |
+| `feedback` (milestone 4, Part C) | the ability key, or a plan key (section 9.4) | `{ target: 'ability' \| 'plan', thumb: 'up' \| 'down' }` (section 9.5). No text is stored |
+
+The table accepts only the kinds listed. Part C adds the last two with a second migration file, which the owner applies with `supabase db push` before the app that writes them is deployed. The app as it was before Part C works with the updated database; the app after Part C does not work with the database as it was, because its saves would be refused.
 
 One table holds every kind, so syncing, conflict handling and the access rule are each written once. The database does not check the shape of `data`; the app checks and repairs every item when it reads it (section 5.3).
 
@@ -211,7 +248,7 @@ One table holds every kind, so syncing, conflict handling and the access rule ar
 
 **Deleting** sets `deleted`. A deleted character keeps its row with `raw_json` null and loses its items; a deleted item keeps its row with `data` null. Every device learns of the deletion at its next fetch.
 
-Turn state (which of Action, Bonus Action and Reaction are spent, and whether a slot was spent this turn) is held on the device only.
+Turn state (which of Action, Bonus Action and Reaction are spent, and whether a slot was spent this turn) is held on the device only. So, from milestone 4, are the situation chips that are on and whether the suggested turn card is folded.
 
 **Spent, not remaining:** play state counts what is spent. A new character needs no initial state, and a re-import only clamps each count to the new maximum.
 
@@ -226,14 +263,14 @@ One IndexedDB database, `character-wizard`, behind an `AppStorage` interface. (`
 | Store | Record |
 |---|---|
 | `characters` | `id`, `ownerId`, `ddbId`, `name`, `rawJson`, `importedAt`, `updatedAt`, `deleted`, `dirty`. Re-import finds the record by `ddbId` and owner |
-| `items` | `characterId`, `kind`, `key`, `data`, `updatedAt`, `deleted`, `dirty`. The kinds of section 5.2, plus `turn` (`action`, `bonus`, `reaction`, `slotSpentThisTurn`), which never leaves the device |
+| `items` | `characterId`, `kind`, `key`, `data`, `updatedAt`, `deleted`, `dirty`. The kinds of section 5.2, plus two that never leave the device: `turn` (`action`, `bonus`, `reaction`, `slotSpentThisTurn`), and from milestone 4 `device`, with the key `combat` and the data `{ chips, cardFolded }`: the situation chips that are on, and whether the suggested turn card is folded |
 | `meta` | The signed-in user's ID and profile as last seen, and the last `rev` fetched from each table |
 
 `dirty` marks a record changed on this device and not yet accepted by the account.
 
 **Upgrade from version 1:** each `play` record becomes a `play` item and a `turn` item. Characters imported before accounts existed have no owner; at the first sign-in on that device they are given the signed-in user as owner and the character ID of section 5.2, and are marked dirty so that they upload.
 
-**Checked on read:** every record read from the device or fetched from the account is checked and repaired to its expected shape before the app uses it. A play item without `spent` becomes an empty one; an edit with an unknown timing loses that field. A record that cannot be repaired is ignored. If a character's saved state cannot be read at all, the character does not open, so that nothing is written over it.
+**Checked on read:** every record read from the device or fetched from the account is checked and repaired to its expected shape before the app uses it. A play item without `spent` becomes an empty one; an edit with an unknown timing loses that field. From milestone 4, a usage count that is not a number of zero or more is dropped, a feedback item with an unknown target or thumb is ignored, and an unknown chip name is dropped. An item of a kind the app does not know is kept and not read. A record that cannot be repaired is ignored. If a character's saved state cannot be read at all, the character does not open, so that nothing is written over it.
 
 **Writes** go through one queue per database, so a delete waits for writes still in flight. Both the IndexedDB and the in-memory implementation store a copy of what they are given and return a copy.
 
@@ -287,7 +324,7 @@ interface CharacterEdits {
 - **Uses:** `{ max, reset }` changes the pool the ability already spends from, or gives an ability with no cost a pool under its own key and makes Use spend from it. `'none'` removes the cost. Not offered for an ability that costs a spell slot, nor for one that carries its item's charges (a weapon with a charge pool): a pool under that ability's key would be the item's own. Where several abilities spend one pool, one edit holds its maximum: setting it through one ability removes it from the others' edits. What is spent from a pool is kept while the pool is not shown, and a rest restores it like any other.
 - **inCombat, inExplore:** override which views list the ability. Unset, Combat lists every timing except `long`, and Explore lists what section 10.2 says. An ability forced into Combat whose timing has no group there is listed under "Other". A feature follows a different rule when unset (section 5.5).
 - **hidden:** the ability leaves both views and is listed in `sheet.hidden`. A pool is not shown as a resource chip when at least one ability uses it and none of them is listed: all are hidden, or are features in neither view (section 5.5). The editor still reads such a pool, so the uses are there when the ability is edited again.
-- **order:** within any group, abilities whose key is in the view's list come first, in list order; the rest follow in sheet order.
+- **order:** within any group, abilities whose key is in the view's list come first, in list order; the rest follow in sheet order. From milestone 4 the rest follow by score in Combat and Explore (section 9.2); the Features page keeps sheet order.
 - **Custom abilities** are converted to `Ability` records with source `custom` and appended. Editing one rewrites its `custom` item; hiding it or changing its views uses an `AbilityEdit` under its key, like any other ability. Its description is plain text and is escaped before display. A stored custom ability whose key does not start `own:` is ignored.
 - The sheet records which keys carry an edit, so a row can show "edited".
 
@@ -342,11 +379,12 @@ A class feature carries the ID of the class or subclass that defines it, which i
 
 **From Part B, features take edits.** A feature's key is used exactly as an ability key is: an `AbilityEdit` is stored under it, as an `edit` item.
 
-- **inCombat, inExplore:** for a feature, unset means not listed, whatever its timing and tags. The app never adds a feature to a play view; only the player's tick does. A feature ticked into a view is listed there as an ability built from it: the feature's key, name and description, the source that matches its origin (`class` for a subclass feature), timing `passive`, and no roll, cost or tags.
+- **inCombat, inExplore:** for a feature, unset means not listed, whatever its timing and tags. The app never adds a feature to a play view; only the player's tick does. A feature ticked into a view is listed there as an ability built from it: the feature's key, name and description, the source that matches its origin (`class` for a subclass feature), timing `passive`, and no roll, cost or tags. From milestone 4, a feature with a curated entry (section 5.1) takes that entry's tags, and its timing where it gives one, so Uncanny Dodge lands under Reaction. The app still adds nothing by itself.
 - **Timing, uses, tags, roll:** apply to that ability as they do to any other. They have no effect on the Features page, and none of them ticks a view. The row carries the label "edited" only when one of these four was changed: the tick alone is not a change to what the row says. Limited uses are a pool under the feature's key.
 - **hidden:** the feature leaves the Features page and both play views, and is listed in the Features page's "Hidden" drawer. A hidden feature that the player had ticked into a view is also listed in the views' own "Hidden" drawer, so that it can be restored from where it was hidden. Hiding a feature does not hide the abilities in its `playKeys`; those are hidden by their own keys. Unset, a feature is hidden when `hiddenOnSheet` is true and shown otherwise; Restore sets it to false. The choice is stored only where it differs from that, so hiding and restoring leaves no edit behind.
 - **order.features:** as `order.combat`, within a group of the Features page. It orders a group's features; an option keeps the sheet's order under its parent and moves with it. An option whose parent is hidden is listed as one whose parent is missing, and can then be moved like any other row.
-- **A feature with `playKeys`** can be hidden and moved, and is not offered the other fields: it is already in play as those abilities, which are edited where they are listed. The cost: a feature with several parts, only one of which has an ability (War Caster), cannot be added to a play view as a reminder of the rest. The player adds a custom ability for that.
+- **A feature with `playKeys`** can be hidden and moved, and is not offered timing, uses, tags or roll: it is already in play as those abilities, which are edited where they are listed. Until milestone 4 it is not offered "Shown in" either, so a feature with several parts, only one of which has an ability (War Caster), cannot be added to a play view as a reminder of the rest.
+- **From milestone 4 it is offered "Shown in".** Ticking a view lists a reminder row there beside its ability rows: the feature's key, name and description, timing `passive`, and no roll, cost or tags, so it sits under "Always on" with no Use button and no pips. It can be moved and hidden like any row. A timing, uses, tags or roll stored under such a feature's key has no effect.
 
 ## 6. Import flow
 
@@ -372,7 +410,7 @@ A class feature carries the ID of the class or subclass that defines it, which i
 | `unauthorized` | "Your sign-in has expired. Sign in again, then retry" |
 | `not-approved` | "Your DM hasn't approved your account yet" |
 | `rate-limited` | "Too many imports. Try again in an hour" |
-| The account already has ten characters | "You have ten characters. Delete one to add another" (checked before the request is made) |
+| The account already has ten characters | "You have ten characters. Delete one to add another" (checked before the request is made). From milestone 4, pasted or uploaded JSON is first checked to be a character, so that a file that is not one gets the message for that and not this one |
 
 **Re-import** replaces the raw JSON, keeps edits and custom abilities, clamps each spent count to the new maximum (an edited maximum where there is one), drops pools that no longer exist, and clears concentration if that ability is gone. Re-import is offered only for a character that has a D&D Beyond ID. For the character that is open, the play state in memory is the newest copy and is the one clamped and kept.
 
@@ -398,7 +436,7 @@ Not calculated: effects that exist only in description text, hit points, conditi
 
 **Turn state:** `action`, `bonus`, `reaction` (each available or spent), `slotSpentThisTurn`, and the current concentration ability.
 
-**Use:** tapping Use marks the timing spent, deducts the slot or limited use, and sets concentration if applicable. From milestone 4 it also records a usage event.
+**Use:** tapping Use marks the timing spent, deducts the slot or limited use, and sets concentration if applicable. From milestone 4 Part C it also adds one to the ability's usage tally for the view it was tapped in (section 9.6). Use on the suggested turn card is the same Use.
 
 - When more than one slot level could pay for a spell, Use asks which. When only one could, it spends that one without asking.
 - An ability with no timing to spend, no cost and no concentration is informational and has no Use button.
@@ -407,9 +445,9 @@ Not calculated: effects that exist only in description text, hit points, conditi
 
 **Start my turn:** resets Action, Bonus Action, Reaction and `slotSpentThisTurn`.
 
-**Rests:** Short Rest restores short-rest resources and Pact Magic slots. Long Rest restores everything and clears concentration. Item charges that reset at dawn are restored on a Long Rest. Consumables never reset. A pool whose reset type the import did not recognise is left alone; the player restores it by hand. Both rests also reset the turn.
+**Rests:** Short Rest restores short-rest resources and Pact Magic slots. Long Rest restores everything and clears concentration. Item charges that reset at dawn are restored on a Long Rest. Consumables never reset. A pool whose reset type the import did not recognise is left alone; the player restores it by hand. Both rests also reset the turn, and from milestone 4 turn the situation chips off.
 
-**Undo:** one step. It reverses the last Use, Start my turn or rest. A manual change (a pill, a pip, ending concentration) clears the undo step, so undo only ever reverses the most recent change. A change to the edits also clears it when the state it would put back no longer fits the sheet (more spent than an edited maximum allows, or concentration on an ability since hidden).
+**Undo:** one step. It reverses the last Use, Start my turn or rest. Undoing a Use also puts the ability's usage tally back as it was. Undoing a rest does not turn the chips back on. A manual change (a pill, a pip, ending concentration) clears the undo step, so undo only ever reverses the most recent change. A change to the edits also clears it when the state it would put back no longer fits the sheet (more spent than an edited maximum allows, or concentration on an ability since hidden).
 
 **Manual control:** the player can flip any of the three turn pills and can spend or restore one use of any pool by tapping its pips. This is how the player handles anything the app cannot model: Action Surge granting a second Action, a homebrew feature described only in text, or a mistake.
 
@@ -424,42 +462,146 @@ Unavailable abilities are greyed out, not hidden. Use is disabled on a greyed ro
 
 ## 9. Suggestion engine
 
-### 9.1 Ordering within a group
+Milestone 4. It is built in three parts, each usable on its own (section 15): Part A is sections 9.1 to 9.3, Part B is section 9.4, and Part C is sections 9.5 and 9.6. Everything here is a pure function in `packages/rules`. Every weight, bonus and cap named in this section lives in one settings file there, so that it can be tuned from real play.
 
-1. Abilities the player has positioned by hand come first, in that order. Learning never moves them.
-2. The rest are sorted by score:
+### 9.1 Score
+
+Every ability row in Combat and Explore has a score for the view it is in.
 
 ```
-score = tagWeight(view, activeSituations)
-      + usageScore       // sum over usage events of 0.5 ^ (ageInDays / 30), capped
-      + feedbackScore    // thumbs up raises, thumbs down lowers by a larger amount
+score = tagWeight(view, chips)   // the best of the ability's tags, after the chips
+      + diceBonus                // below 1: among equals, bigger damage dice first
+      + usageScore               // Part C: at most 3 (section 9.6)
 ```
 
-All weights and caps live in one configuration file in `packages/rules` so they can be tuned from real play.
-
-**Default tag weights:** in combat, damage and debuff rank highest, then control, buff, healing, defence, movement, utility. In the Explore view, utility, social and movement rank highest.
-
-**Situation chips** (optional toggles in the combat view): "Ally is hurt" raises healing; "I'm in trouble" raises defence and movement; "Lots of enemies" raises abilities with an area of effect.
-
-### 9.2 Turn plans
-
-A turn plan is one Action plus zero or one Bonus Action that are legal together.
-
-1. Take the top five available Actions and the top five available Bonus Actions, plus "no Bonus Action".
-2. Remove pairs that break a hard rule (two slots, insufficient resources).
-3. Score each pair as the sum of both scores plus any pairing bonus.
-4. Drop plans the player has thumbed down. Show the top three, each with a one-line reason.
-
-**Initial pairing rules:**
-
-| Condition | Effect | Reason shown |
+| Tag | Combat | Explore |
 |---|---|---|
-| A concentration buff or debuff is not active, and the Action is tagged damage | Bonus for pairing them | "Set up {spell}, then attack" |
-| Already concentrating on a damage-adding effect, and the Action is an attack | Bonus for the attack | "{spell} is up" |
-| Already concentrating | Penalty for other concentration abilities | (none) |
-| Ability used often by this character | (from usage score) | "You use this often" |
+| damage | 10 | 1 |
+| debuff | 10 | 2 |
+| control | 8 | 3 |
+| buff | 7 | 5 |
+| healing | 6 | 6 |
+| defence | 5 | 4 |
+| movement | 4 | 10 |
+| utility | 2 | 10 |
+| social | 1 | 10 |
 
-The plan key is `{actionKey}+{bonusKey or "none"}`.
+- **`tagWeight`** is the highest weight among the ability's tags, not their sum, so an ability with many tags does not outrank one with a single strong tag. An ability with no tags has a tag weight of 0. A chip that is on adds to the tags it raises before the highest is taken (section 9.3).
+- **`diceBonus`** is the average of the roll's damage dice, optional damage left out, divided by 50 and capped at 0.9. It only orders abilities whose tag weight is equal. Without it, sheet order puts Unarmed Strike above a wizard's cantrips.
+- **Strength, not cost:** a spell that costs a slot can come before a cantrip, because its dice are bigger.
+- **D&D Beyond's tags are taken as given.** It tags Protection from Evil and Good as a debuff, so that spell ranks level with damage.
+- Equal scores keep sheet order.
+
+### 9.2 Order within a group
+
+1. Abilities the player has positioned by hand come first, in that order. Nothing in this section moves them: not a chip, not usage and not feedback.
+2. The rest follow by score, highest first. An ability marked "not suggested" (section 9.5) goes after all of them.
+
+This applies to every group of Combat and to Explore's list of abilities. Explore's skills and saving throws, and the Features page, are not scored.
+
+**The order is steady during play.**
+
+- It is worked out when the character is opened. Usage tallies and feedback are read once, at that moment.
+- A situation chip reorders at once.
+- An edit to an ability takes effect at once, as it always has.
+- Use, Undo, "Start my turn" and a rest do not move a row. Neither does a tally or a thumb that arrives from another device; it counts from the next time the character is opened.
+
+**Back to the suggested order:** in "Edit list", a group the player has arranged has a "Suggested order" button, which takes that group's keys out of the view's order (section 10.4). Without it, one stray drag would fix a group for good.
+
+### 9.3 Situation chips (Part A)
+
+Three toggles in one line at the top of Combat (section 10.1).
+
+| Chip | Raises |
+|---|---|
+| "Ally is hurt" | abilities tagged healing |
+| "I'm in trouble" | abilities tagged defence or movement |
+| "Lots of enemies" | abilities with an area of effect that are tagged damage, debuff or control |
+
+- A chip that is on adds 10 to the weight of each tag it raises, so what it raises goes to the top of its group. "Lots of enemies" adds 10 to the damage, debuff and control weights of an area ability only; an area utility spell (Detect Magic) is not raised.
+- More than one chip can be on.
+- A chip stays on until the player taps it off or takes a Short or Long Rest.
+- Chips are held on the device only (section 5.3).
+- A chip is not shown on a character with nothing in Combat for it to raise.
+- A chip does not move a row the player positioned by hand. From Part B it still changes the suggested turn (section 9.4).
+
+### 9.4 Turn plans (Part B)
+
+A turn plan is one Action plus zero or one Bonus Action that are legal together. Reactions are not part of a plan. The plan key is `{actionKey}+{bonusKey or "none"}`.
+
+**1. Candidates.** The five best Actions and the five best Bonus Actions that Use would accept right now (section 8), plus "no Bonus Action".
+
+- They are ranked by score, chips included.
+- In a group the player has arranged, the player's order is the ranking: each hand-placed row ranks above every row that is not, the first one highest. A chip still adds its 10 to a row it raises, wherever the row sits.
+- The universal actions are candidates like any other row, so "I'm in trouble" can suggest Dodge. Those marked as never suggested (Attack, Magic and Ready, section 5.1) are left out, because each stands for other rows.
+- The ability being concentrated on is not a candidate: casting it again is not a suggestion.
+- From Part C, an ability marked "not suggested" is not a candidate (section 9.5).
+- When the Action is already spent, a plan is a Bonus Action alone; when the Bonus Action is spent, an Action alone.
+
+**2. Legal pairs.** The engine applies the first step to a copy of the play state, the lowest slot paying, and keeps the pair only if Use would still accept the second step. This is the same check the rows use, so it catches two slot spells in one turn and two abilities that share a last use, and any rule added to Use later.
+
+**3. Play order.** The set-up step of the first pairing rule goes first. Otherwise the Action goes first.
+
+**4. Score.** A pair scores the sum of its two steps' scores plus any pairing bonus. "No Bonus Action" scores 0.
+
+| When | Effect | Reason shown |
+|---|---|---|
+| One step is a concentration ability tagged buff or debuff, nothing is being concentrated on, and the other step is tagged damage | Add 5; the concentration step goes first | "Set up {first}, then use {second}." |
+| The character is concentrating on an ability tagged buff or debuff, and the Action has an attack roll | Add 2 | "{spell} is up." |
+| A step would end a concentration effect, including one the plan's own first step started | Subtract 6 | (none) |
+
+**5. Three plans.** The best pair is plan 1. Plan 2 is the best pair with a different Action, and plan 3 the best with an Action different from both. When there are fewer than three Actions to offer, the remaining places go to the next best pairs. The spec's first draft took the three best pairs outright, which is often one Action three times, so that "Next" changed only the Bonus Action. From Part C a pair the player marked good comes first whenever it is legal, and a pair marked bad is dropped (section 9.5).
+
+**6. Reason.** Each plan shows one line, the first of these that applies:
+
+| When | Reason |
+|---|---|
+| The player marked the pair good (Part C) | "You marked this as good." |
+| A pairing rule with a reason applies | That rule's reason |
+| A chip is on and raises a step of the plan | "An ally is hurt: this heals.", "You're in trouble: this protects you." (defence), "You're in trouble: this gets you away." (movement), "Lots of enemies: this hits an area." |
+| The Action's faded usage count is 5 or more (Part C) | "You use this often." |
+| Otherwise, by the best tag of the Action, or of the Bonus Action when there is no Action | damage: "Good for damage." debuff: "Weakens an enemy." control: "Holds enemies back." buff: "Helps you or an ally." healing: "Heals." defence: "Protects you." movement: "Gets you into place." utility or social: "Useful here." No tags: "Next on your list." |
+
+**The card** is section 10.1's "Suggested turn". What it shows is worked out again after every Use, Undo, chip, "Start my turn" and rest, from the sheet, the play state and the chips, so it is never out of date.
+
+- Each step has its own Use button. It is the row's Use: it asks which slot when more than one could pay, and Undo reverses it.
+- A used step is ticked and the card keeps the rest of the plan. Undo unticks it.
+- If the player uses something that is not in the plan, the card shows the plans for what is left of the turn.
+- "Next" shows the next plan and the card says which it is ("1 of 3"). With one plan there is no "Next".
+- When there is nothing left to suggest, the card says "Nothing left to suggest this turn."
+- "Start my turn" brings back plan 1.
+- Which plan is showing, and which step is ticked, are held in memory only, like the undo step.
+- Tapping the card's title folds it to its title. The device remembers that for the character (section 5.3).
+
+### 9.5 Feedback (Part C)
+
+Thumbs are on the suggested turn card and nowhere else.
+
+- **Thumbs up** is about the pair. The plan is marked good, and is plan 1 whenever it is legal. Tapping the thumb again clears it.
+- **Thumbs down** asks "What's wrong with it?" and offers "Not {action}", "Not {bonus}", "Not these two together" and "Cancel". A plan with one step offers only that step.
+- **"Not {ability}"** marks the ability "not suggested". It leaves every suggested turn at once and can still be used from its row. From the next time the character is opened it sits at the bottom of its group, unless the player positioned it by hand.
+- **"Not these two together"** marks the pair bad. Only that pair is dropped.
+- A brief "Undo" follows either choice.
+- "Edit list" in Combat has a "Not suggested" drawer that lists each ability and each pair marked, with "Suggest again" (section 10.4).
+
+Each mark is one `feedback` item (section 5.2): the ability or the pair, and up or down. Nothing the player typed and nothing about the fight is stored. "Suggest again", clearing a thumbs up and "Undo" delete the item. A mark whose ability is no longer on the sheet is kept and has no effect, as an edit is (section 5.4).
+
+The first draft of this section gave feedback a number in the score. It does not have one: a thumb says yes or no, so it decides outright.
+
+### 9.6 Usage (Part C)
+
+The app keeps a running tally for each ability, not a record of each use.
+
+- A tally is a count and the time it was last changed, kept apart for Combat and Explore in one `usage` item for the ability (section 5.2).
+- **Fading:** a count halves every 30 days. Its value now is `count × 0.5 ^ (daysSince(at) / 30)`. A time in the future fades nothing.
+- **Use** in a view, from a row or from the card, sets that view's count to its value now plus 1. A pip tapped by hand does not count.
+- **Undo** of a Use puts the item back exactly as it was before the Use, or deletes it if there was none.
+- **`usageScore`** is half the count's value now, capped at 3. An ability the player uses a great deal rises by about one step of section 9.1's table and no further: a favourite utility spell never passes damage in Combat.
+- **"You use this often"** is a reason once the Action's count is worth 5 or more (section 9.4).
+- Tallies are read when the character is opened (section 9.2), for row order and for plans alike, so nothing shuffles during a fight.
+- **Two devices:** a tally is one item, so the later change wins (section 12). If two devices count the same ability while both are offline, the earlier device's few counts are lost. Accepted: the tally only nudges an order.
+
+A table admin who plays a player's character adds to that character's tallies, as they spend its slots.
 
 ## 10. Views
 
@@ -471,7 +613,18 @@ Every view is phone first. Each is one scrolling page.
 - Turn tracker: three pills for Action, Bonus Action and Reaction, pinned while the list scrolls. Tapping a pill flips it.
 - Resources: this character's pools as chips with tappable pips.
 - A banner naming the current concentration effect, with a control to end it.
-- Suggested turn card with reason and thumbs up or down; swipe for the next plan (milestone 4).
+- From milestone 4 Part A, the situation chips in one line (section 9.3). Each is a toggle button that says whether it is on.
+- From Part B, the "Suggested turn" card (section 9.4): the title with "1 of 3", the steps in play order, each with its timing, the ability's name and a Use button, one reason line, and "Next". An earlier draft had a swipe for the next plan; a button needs no gesture and can be reached by a screen reader. From Part C the card also has thumbs up and thumbs down (section 9.5). The card is not shown while arranging.
+
+  ```
+  Suggested turn                          1 of 3
+   1. Bonus Action   Hex              [ Use ]
+   2. Action         Eldritch Blast   [ Use ]
+   Set up Hex, then use Eldritch Blast.
+   [ 👍 ]  [ 👎 ]                      [ Next ]
+  ```
+
+- From Part A, the rows of each group below are in the order of section 9.2.
 - Abilities grouped by Action, Bonus Action, Reaction, "No action needed" (timing `free`, for example Action Surge; collapsed) and "Other" (timing `unknown`; shown only when not empty). Abilities that take a minute or more are not listed. Each row has the name, a cost label, tags, a plain-English roll line and a Use button. An edited row also carries the label "edited".
 - From Part B, an "Always on" group (timing `passive`; collapsed; shown only when not empty), so that reminders do not sit among the abilities of "No action needed". Also from Part B, a row whose timing is `passive` and that costs nothing has no Use button. Until Part B, `passive` shares the "No action needed" group.
 - A group whose timing is spent dims but stays visible.
@@ -503,7 +656,7 @@ Every view is phone first. Each is one scrolling page.
 - The same resource chips as Combat.
 - Skill checks with the full roll, proficient skills first and the rest folded, with inline notes.
 - Saving throws in the same format.
-- Abilities tagged utility, social or movement, rituals, and anything taking a minute or more. No turn tracker; Use still deducts resources. An untagged ability with Action, Bonus Action or Reaction timing appears in Combat only, unless the player ticks Explore in its editor.
+- Abilities tagged utility, social or movement, rituals, and anything taking a minute or more. No turn tracker; Use still deducts resources. An untagged ability with Action, Bonus Action or Reaction timing appears in Combat only, unless the player ticks Explore in its editor. From milestone 4 the list is in the order of section 9.2, and curated tags count for this rule as any tag does (section 5.1).
 - "Keep in mind".
 - Short Rest and Long Rest buttons.
 
@@ -532,8 +685,9 @@ Playing and arranging are separate, so that nobody moves or edits a row by accid
 
 - Each row shows a drag handle, "Move up" and "Move down" buttons, Edit and Hide, and no Use button. The two buttons do what dragging does, so arranging never requires a drag.
 - Dragging moves a row within its own group. Moving an ability to another group is done by changing its timing in the editor.
-- Combat and Explore each keep their own order. The first drag in a group fixes that group's order as shown; an ability that arrives later goes to the end of its group.
+- Combat and Explore each keep their own order. The first drag in a group fixes that group's order as shown; an ability that arrives later goes to the end of its group. From milestone 4 "as shown" is the suggested order (section 9.2), rows that arrive later follow the arranged ones by score, and a group the player has arranged has a "Suggested order" button that forgets the arrangement.
 - A "Hidden" drawer lists hidden abilities, each with Restore.
+- From milestone 4 Part C, Combat's "Edit list" has a "Not suggested" drawer: each ability and each pair the player marked, with "Suggest again" (section 9.5). It is shown only when not empty.
 - "Add an ability" opens the editor with three more fields: a name, a plain-text description, and a concentration tick box. Its cost is nothing, limited uses, or a spell slot of a chosen level. Its "Shown in" starts with the view it was added from ticked, so the new row appears where the player is. A custom ability can also be deleted from its editor.
 - "Done" returns to playing.
 
@@ -541,17 +695,17 @@ Hide, order and edit work on any row, including the universal actions. The unive
 
 **Features** (section 10.6) are edited and arranged the same way:
 
-- An opened feature shows "Edit". It opens the same editor, with "Shown in" first and one line under it saying that a feature is listed only when ticked. Both boxes start unticked and stay so until the player ticks one; changing a feature's timing or tags never ticks one. A feature starts as Passive.
+- An opened feature shows "Edit". It opens the same editor, with "Shown in" first and one line under it saying that a feature is listed only when ticked. Both boxes start unticked and stay so until the player ticks one; changing a feature's timing or tags never ticks one. A feature starts as Passive, or from milestone 4 with the timing the curated list gives it (section 5.1).
 - A feature ticked into Combat or Explore is a row there like any other: it sits in the group for its timing, can be moved and hidden there, and gets pips and Use once it has limited uses. Hide on that row hides the feature everywhere, the Features page included; unticking "Shown in" takes it out of one view.
 - The Features page has its own "Edit list", with Hide, the "Hidden" drawer, drag, "Move up" and "Move down" within a group, and its own order. It has no "Add an ability". An option is listed under its feature with Edit and Hide, and is not moved by itself. When every feature is hidden the page says so and still offers "Edit list".
-- A feature that already has rows in play (section 5.5) offers only Hide in its editor, and says which rows those are.
+- A feature that already has rows in play (section 5.5) offers only Hide in its editor, and says which rows those are. From milestone 4 its editor also has the two "Shown in" boxes, and the line says that timing, uses, tags and roll are edited on those rows. Ticking a box adds a reminder row under "Always on".
 
 ### 10.5 Other screens
 
 - **Sign in:** one button, "Continue with Discord", and the link to About. Shown whenever nobody is signed in on the device. It says so when sign-in cannot start, and warns when a built site has no account settings.
-- **Waiting for approval:** shown to a signed-in player who is not approved. It names the account, and has "Check again" and "Sign out". After "Check again" it says "Still waiting." if nothing has changed. Until the account has said who the player is, the same screen reads "Checking your account" with "Try again". "Sign out" asks first if the device holds anything the account has not been sent.
-- **Character list** (home): the player's characters with class, level and import date; add, re-import and delete. Deleting says that the character is removed from the account and from every device. A table admin also sees a "Table" section listing every other character with its owner's name. One line shows the sync state: "Saved to your account", "Waiting to sync", "Sign in again to sync" (with a "Sign in" button), or "Your account has ten characters. Delete one so the rest can sync." The screen has "Sign out", which asks before discarding changes that have not synced, and for a table admin a link to Players. A character whose sheet cannot be built still has a card, so that it can be re-imported or deleted.
-- **Players** (table admin only): the people waiting, each with Approve, and the approved players, each with Remove access. An admin cannot remove their own access.
+- **Waiting for approval:** shown to a signed-in player who is not approved. It names the account, and has "Check again" and "Sign out". After "Check again" it says "Still waiting." if nothing has changed. Until the account has said who the player is, the same screen reads "Checking your account" with "Try again". From milestone 4: "Check again" says "Couldn't reach your account. Try again." when the account did not answer, and "Still waiting." only when it answered that the player is not approved; "Checking your account" appears only when the profile has not arrived a second after the session did, so an ordinary sign-in does not flash it; and where a session ended before any profile was learned, the screen says to sign out and sign in again, with "Sign out" as its main button. "Sign out" asks first if the device holds anything the account has not been sent.
+- **Character list** (home): the player's characters with class, level and import date; add, re-import and delete. Deleting says that the character is removed from the account and from every device. A table admin also sees a "Table" section listing every other character with its owner's name, and from milestone 4 its import date as well. One line shows the sync state: "Saved to your account", "Waiting to sync", "Sign in again to sync" (with a "Sign in" button), or "Your account has ten characters. Delete one so the rest can sync." The screen has "Sign out", which asks before discarding changes that have not synced, and for a table admin a link to Players. A character whose sheet cannot be built still has a card, so that it can be re-imported or deleted.
+- **Players** (table admin only): the people waiting, each with Approve, and the approved players, each with Remove access. An admin cannot remove their own access. From milestone 4 "Remove access" asks first, with the browser's confirm box (section 10.3).
 - **Import:** see section 6.
 - **About:** the attribution and statement in section 13.
 - **Character:** if a character cannot be opened, the screen says so and links back to the list.
@@ -563,6 +717,8 @@ The third choice in the header switch. It answers "what does my character have?"
 - It lists every feature of section 5.5 that the sheet does not itself hide, in that section's groups and order. Each group has a heading: the class's name and level, "Feats", the species' name, the background's name. A group with nothing in it is not shown.
 - A row has the feature's name. A class or subclass feature also says where it comes from and at what level ("Warlock, level 2"; a subclass feature names the subclass). An option is indented under the feature that offers it, in a group named after that feature, so that a screen reader says what it belongs to.
 - A feature that has rows in play carries the label "In play".
+- From milestone 4, a feature that has tags and no row in play carries a label that says where it would help: "Useful in Combat" when it has a tag other than utility and social, "Useful in Explore" when it has utility, social or movement, and "Useful in Combat and Explore" when both hold. The tags are the curated list's (section 5.1) or the player's own, so a homebrew feature the player tagged is labelled too. A feature already in a view is not labelled for that view, and a feature the curated list marks "nothing to remember" has no tags and so no label.
+- The opened feature then offers "Add to Combat", "Add to Explore" or both, beside "Edit". Each does what ticking that "Shown in" box does. The app still adds nothing by itself.
 - Where two features share a name, the names of their controls, of their option groups and of their rows in the "Hidden" drawer add what tells them apart: the parent for an option, the class and level for a class feature, otherwise the group's heading. If they are still the same, the later ones in sheet order get a number; a copy that D&D Beyond itself hides is numbered after the others, so the one the player sees keeps the plain label. The visible text of a row stays the plain name.
 - Tapping a row opens its description, as section 10.3 describes. A feature with no description says so.
 - There is no turn tracker, no resource chips and no Use button: nothing on this page is spent.
@@ -599,6 +755,7 @@ The third choice in the header switch. It answers "what does my character have?"
 - No policy lets anyone write `profiles`. Approval goes through one database function, `set_player_approved`, which checks that the caller is an admin and is not changing their own row.
 - A character's owner is whoever created it and cannot be changed. An admin can edit another player's character but cannot create one in their name.
 - An item can be read or written only while its character is visible to the caller and not deleted.
+- Usage tallies and feedback (milestone 4) are items, so the same rule covers them: a character's owner and a table admin can read and write them, and nobody else can. No screen shows them to anyone.
 - `import_log` has no policies; only `record_import` touches it.
 
 **The Edge Function** is the only code that calls D&D Beyond, it cannot be used to fetch arbitrary URLs, and it serves only signed-in, approved players within the rate limit (section 6).
@@ -614,14 +771,14 @@ The third choice in the header switch. It answers "what does my character have?"
 - **Sending:** about two seconds after a change, and again when a connection returns. A record stops being dirty once the account has answered, whether it accepted the change or already held a newer one.
 - **Fetching:** at sign-in, when the app opens, when the player switches back to it, and every 30 seconds while it is on screen. The device asks for every character and item with a `rev` after the last one it saw. The account answers a page at a time, and a call that gets no answer within 20 seconds counts as no connection. When a fetched character becomes live on the device (it arrives for the first time, or comes back after being deleted there), the device fetches items from the beginning, so that the character has every item it should.
 - **Merging a fetched record:** it replaces the device's copy unless the device's copy is dirty and newer. The look and the write are one storage step (section 5.3), so a change made on the device at that moment is not lost. After a fetch the open character's edits are read back from the device, which holds the newest copy of each. If the character on screen changed, the screen updates. A change the player makes to what is spent while a fetch is running, or while its result is being read back, wins over what was fetched; a change to the turn alone does not count, because the turn never syncs.
-- **What syncs:** characters, and the `play`, `edit`, `custom` and `order` items. Turn state does not.
+- **What syncs:** characters, and the `play`, `edit`, `custom` and `order` items, and from milestone 4 Part C the `usage` and `feedback` items. Turn state does not, and nor do the situation chips or the folded card.
 - **First sign-in on a device:** characters already on it are uploaded (section 5.3). Where the account already has the same character, the ordinary rule decides each record: the newer import, and whichever play state changed last. Where the device itself already holds the character under the account's ID, the two copies are merged the same way, record by record.
 
 **Conflicts:** the later change wins, item by item, and the earlier one is lost without a message. Edits to different abilities are different items, so both survive. The whole of what is spent is one item, and so is each view's order. "Later" goes by the clock of the device that made the change; the server never accepts a time in the future.
 
 **Deleting** a character removes it from the account and, at their next fetch, from every device that has it.
 
-Usage events (milestone 4) will be written locally first and sent in the same way.
+**Milestone 4.** Usage tallies and feedback are written on the device first and sent in the same way, so suggestions, thumbs and counting all work without a connection. Each ability's tally is one item and each mark is one item, and the later change to an item wins as above (section 9.6 says what that costs a tally). What arrives from another device counts from the next time the character is opened (section 9.2).
 
 ## 13. Hosting and licensing
 
@@ -635,8 +792,12 @@ Usage events (milestone 4) will be written locally first and sent in the same wa
 
 - **Converter and sheet maths:** each real character is a fixture. The stored JSON goes in; attack bonuses, save DC, slot counts and limited-use maximums must match what D&D Beyond's own sheet displays. Fixtures have `username`, `userId`, `campaign` and avatar URLs removed before they are committed.
 - **Generality:** the converter is also tested with synthetic input containing unknown activation types, unknown reset types, unknown tags and features with no structure at all. Each must produce a displayable ability and never an error.
-- **Coverage gap:** Druid, Monk, Paladin and Ranger have curated tags but no real fixture yet. Their maths is unverified against a real sheet until a fixture for each is added.
+- **Coverage gap:** Druid, Monk, Paladin and Ranger have curated tags but no real fixture yet. Their maths is unverified against a real sheet until a fixture for each is added. From milestone 4 the same holds for their curated tags: they are written from the SRD and checked by reading, and whether their names match a real sheet's is unverified.
 - **Rules and suggestions:** table-driven tests. A character plus a turn state goes in; expected availability, ordering and plans come out. For example, for the level 3 Warlock: Hex plus Eldritch Blast is legal; Hex plus Arms of Hadar is not (two slots); a free Misty Step plus Arms of Hadar is legal.
+- **Milestone 4, rules:** scoring, order, chips, plans, reasons, tallies and feedback are tested with abilities and text made up in the test. The fixtures add evidence: an untagged class action with a curated entry comes out tagged; a homebrew attack with no tags comes out tagged damage from its roll; and the Warlock example above runs on the Warlock fixture.
+- **Milestone 4, the curated list:** every class or subclass feature in the fixtures whose `originName` the list knows must have an entry, with tags or marked "nothing to remember". No entry may contain a run of digits, which is what an ID would look like. Every `rows` entry on a feature the fixtures have must match a row.
+- **Milestone 4, web app:** component tests for the chips, the order and "Suggested order", the Features labels and "Add to Combat", the reminder row, the card (Use on a step, the tick, "Next", folding) and the thumbs with the "Not suggested" drawer. The two new item kinds go through the list of cases that `memoryRemote` and the SQL share. Each part's screens are walked through in a browser at phone size before its pull request.
+- **Milestone 4, on a phone:** the plan for Part A ends with a checklist for the owner. It carries the checks milestone 3 left unrun (the offline start, a finger drag in "Edit list", the iPhone minus sign in the bonus field, an edit crossing devices on the live site, and timing a tap) and adds the chips and the new order.
 - **Web app:** component tests for the Use, undo, Start my turn and rest flows, and from milestone 3 for sign-in, approval, editing, arranging and custom abilities, all against `memoryRemote`.
 - **Access rules:** the SQL in `supabase/migrations` is run inside the test suite on PGlite, a Postgres that runs in-process, with a small stand-in for Supabase's `auth` schema. Tests act as an unapproved player, an approved player and a table admin, and cover the ten-character limit, the write-ordering trigger and the import rate limit. No Docker and no live project is needed.
 - **Syncing:** two in-memory devices and one `memoryRemote`. Tests cover sending, fetching, the later change winning, deletion reaching the other device, and first sign-in upload. `memoryRemote` and the SQL trigger are tested against the same list of cases so that they cannot drift apart.
@@ -654,7 +815,10 @@ Each milestone is usable on its own and gets its own implementation plan.
    - **Part A, accounts and syncing:** the version 2 device storage, the database and its access rules, Discord sign-in, approval and the Players screen, syncing, the table admin's "Table" section, and the import function's access check and limits. Usable on its own: characters are backed up and follow the player between devices. Merged 2026-11-19.
    - **The Features page** (sections 5.5 and 10.6), read-only, with its own plan. It comes before Part B so that Part B's editor, hiding and arranging cover features from the start. Merged 2026-11-22.
    - **Part B, overlays:** the ability editor, "Edit list" with drag and drop, hiding, custom abilities, re-import with edits, and all of these for features, with the "Always on" group. Its plan was revised on 2026-11-22, after the Features page merged, and is `docs/superpowers/plans/2026-11-22-milestone-3-part-b-overlays.md`. It begins by closing two faults in the syncing that the Part A review left for it (sections 5.3 and 12).
-4. **Suggestions:** turn plans, situation chips, feedback and usage learning.
+4. **Suggestions:** turn plans, situation chips, feedback and usage learning. Three parts, each usable on its own and each with its own pull request. Part A is planned in detail first; Parts B and C are outlined in its plan and each gets a detailed plan when its turn comes, because milestone 3 showed that the reviews of one part change the plan of the next.
+   - **Part A, tags and order:** the curated list and tags from the roll (section 5.1), the score, the suggested order and "Suggested order" (sections 9.1 and 9.2), the situation chips (section 9.3), the "Useful in" labels and "Add to" buttons (section 10.6), and "Shown in" with the reminder row for a feature that has rows in play (section 5.5). It also settles five small faults milestone 3 left (sections 6 and 10.5). No database change.
+   - **Part B, suggested turns:** the turn plans and the card (sections 9.4 and 10.1). No database change.
+   - **Part C, learning:** thumbs and the "Not suggested" drawer (section 9.5), and the usage tally with "You use this often" (section 9.6). One new migration, which the owner applies before the part is merged (section 5.2).
 5. **Offline support and install to home screen.**
 
 ## 16. Out of scope for this version
@@ -666,15 +830,23 @@ Each milestone is usable on its own and gets its own implementation plan.
 - Multiclass characters.
 - Public sign-up, billing and moderation.
 - A dashboard for usage and feedback data.
+- A record of each use. The app keeps a fading tally for each ability (section 9.6), which is all the suggestions read. What was used when, and in which fight, is not stored.
+- Curated tags for feats, species traits and backgrounds, and a cost for spending a slot in the score (section 9.1).
 - Overriding the sheet's own numbers: skills, saving throws, initiative, Armor Class, spell attack bonus and spell save DC. It needs an edit screen for the sheet and rules for knock-on effects (a new spell save DC changes every spell's roll line). Until then a wrong ability roll is fixed in that ability's editor.
 - A second sign-in provider such as Google. Adding one is a dashboard setting and one more button.
 - Live updates between devices. A change made elsewhere arrives at the next fetch, within 30 seconds.
 - A conflict screen. The later change wins (section 12).
 - An admin creating a character for another player, or moving a character between players.
-- The app deciding which features matter in play. Nothing on the sheet separates Danger Sense from Size, and a list of names would break the principle in section 1. The player ticks the ones they want.
+- The app deciding which features matter in play. Nothing on the sheet separates Danger Sense from Size, and a list of names would break the principle in section 1. The player ticks the ones they want. From milestone 4 the curated tags label the SRD features that would help in a view (section 10.6); the label is advice, the player still does the ticking, and a feature the list does not know is treated as before.
 - Search on the Features page, and adding a feature by hand. A custom ability covers the second.
 
 The ability key and overlay model leave room for the first three without rework.
+
+### Ideas to discuss
+
+Not designed, and not part of any milestone above.
+
+- **Playbooks.** On 2026-11-24 the owner said they want to discuss a feature called "playbooks". It has not been described yet, so nothing here says what it is.
 
 ## 17. Risks
 
@@ -685,7 +857,10 @@ The ability key and overlay model leave room for the first three without rework.
 | Homebrew authored as text only | The ability editor (timing, uses, tags, roll) and custom abilities cover every case by hand |
 | Sheet maths disagrees with D&D Beyond | Fixture tests against every available real sheet; any ability's roll can be replaced. The sheet's own numbers cannot be overridden yet (section 16) |
 | The Features page is long, and part of it is bookkeeping (Size, Speed, Ability Score Improvement) | Accepted until Part B, which lets the player hide and reorder. The alternative is a list of names to leave out |
-| A new player does not know which features to tick into Combat | Accepted for now. Milestone 4's curated tags are where the app could suggest some, by tag and not by name |
+| A new player does not know which features to tick into Combat | From milestone 4 the Features page labels the ones whose tags suit a view and offers "Add to Combat" (section 10.6). That covers the SRD classes and what the player has tagged; homebrew features and feats are still the player's to judge |
+| The curated list matches by name, and D&D Beyond could rename a feature | The feature then loses its curated tags and behaves as an unknown one: untagged, or tagged from its roll. Nothing breaks. The fixture test of section 14 catches a rename the next time a fixture is refreshed |
+| A first suggested turn is poor: the strongest slot spell every turn, or a tag from D&D Beyond that is wrong | Accepted for the first version. "Next" offers other Actions, the weights are in one settings file, and from Part C thumbs and usage correct it for that character |
+| Part C's app is deployed before its migration is applied, and every save of a tally or a thumb is refused | The owner applies the migration first (section 5.2). The plan for Part C puts that step before the merge and says how to check it |
 | Two people change the same item at once and one change is lost silently | Accepted. Items are small (one ability's edits, one view's order), so it needs the same item on two devices within one fetch interval |
 | A table admin spends a player's resources by accident while their character is open | Accepted, to avoid a read-only mode. Undo reverses the slip |
 | Anyone with a Discord account can sign in and wait for approval | Accepted. An unapproved account can read only its own profile and can call nothing |

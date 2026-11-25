@@ -6,7 +6,7 @@ See also "Known gaps carried forward" in `2026-11-18-milestone-3-accounts-and-ov
 
 ## Settle in milestone 4 (suggestions)
 
-Found while the plan was being checked.
+Found while the plan was being checked. All five are in milestone 4 Part A (spec sections 6 and 10.5, decided 2026-11-25).
 
 - On a full account, pasted JSON that is not a character at all gets the "ten characters" message, because the limit is checked before anything else.
 - The waiting screen says "Still waiting." both when the player is not approved and when the account could not be reached. It cannot tell which.
@@ -121,7 +121,7 @@ Found and left. None blocks merging. The ones to pick up first are at the top.
 
 Editing:
 
-- A feature that already has rows in play is not offered "Shown in" (decided; spec section 5.5). A feat with several parts, only one of which has an ability, cannot be ticked into a view as a reminder of the rest; the player adds a custom ability for that.
+- A feature that already has rows in play is not offered "Shown in" (decided; spec section 5.5). A feat with several parts, only one of which has an ability, cannot be ticked into a view as a reminder of the rest; the player adds a custom ability for that. Changed for milestone 4, on 2026-11-24: such a feature is offered the two "Shown in" boxes and nothing else, and a tick adds a reminder row under "Always on" (spec sections 5.5 and 10.4).
 - The Features page does not show which features the player has ticked into a view. "In play" marks only a feature with abilities of its own.
 - "Back to imported" on a feature that D&D Beyond hides, and that the player had restored, hides it again: for that feature the restoring is itself the edit.
 - A weapon with charges cannot have its charges' maximum corrected in the app. The editor says its charges are on its item.
@@ -191,7 +191,7 @@ Checked from the command line after the owner's steps:
 - The import function is deployed with the platform's own token check off. Not signed in, it answers 401 with `{"status":"unauthorized"}`. It allows a request from the site's address and answers 403 to any other address.
 - The site is live on Cloudflare Pages, built with the project's address and publishable key.
 
-The owner's report on signing in with Discord, becoming the table admin (Step 8) and the device checks (Step 9): "ok tested and everything worked as expected". So Discord sign-in, the Supabase adapter and the database script all work against the real services. The owner was given Step 9's five checks and the offline start check, and has not yet said which of them were run.
+The owner's report on signing in with Discord, becoming the table admin (Step 8) and the device checks (Step 9): "ok tested and everything worked as expected". So Discord sign-in, the Supabase adapter and the database script all work against the real services. The owner was given Step 9's five checks and the offline start check. Asked on 2026-11-24, the owner said all five of Step 9's checks were run: signing in and importing on a phone, a second device, a spent slot crossing devices, approving a player, and the same sheet on both. The offline start was not run.
 
 What Task 13's steps got wrong, found with Supabase CLI 3.2.0. The plan and the README are corrected:
 
@@ -201,8 +201,9 @@ What Task 13's steps got wrong, found with Supabase CLI 3.2.0. The plan and the 
 
 ## Not verified in milestone 3
 
-- Which of Task 13's device checks were run. The owner reported that everything worked, without saying which checks. Ask, then remove each line below that a check covers.
-- The app has not been opened on a real phone. The walk-throughs ran in a desktop browser at 375 by 812 against the in-memory account.
+Updated 2026-11-25. The owner ran Task 13 Step 9's five checks on real devices (see "Task 13: done"), so the app has been opened on a real phone, signed in to and used across two devices. The lines those checks cover are removed. Five of the lines below are for the owner to check on a phone, and milestone 4 Part A's plan carries them as a checklist: the offline start, a finger drag in "Edit list", the iPhone minus sign, how long a tap takes to save, and an edit crossing devices on the live site.
+
+- The automated walk-throughs ran in a desktop browser at 375 by 812 against the in-memory account, not on a phone.
 - Whether Discord sign-in returns to an app installed to an iPhone's home screen. Milestone 5 must check before install is offered.
 - Whether a successful fetch from the character service redirects. An unknown ID answers 403 directly; the import function now follows no redirects.
 - An offline start, end to end: sign in, wait more than an hour, turn on aeroplane mode, open the app. It should say the changes are waiting, not "Sign in again to sync", and sync by itself within about two minutes of the connection coming back, while the app is on screen (the auth library waits a minute after a renewal fails, then tries every 30 seconds). Tests cover the app's side; the auth library's side was read in its source, not run. Check it in Task 13.
