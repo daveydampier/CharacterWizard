@@ -847,6 +847,7 @@ The ability key and overlay model leave room for the first three without rework.
 Not designed, and not part of any milestone above.
 
 - **Playbooks.** On 2026-11-24 the owner said they want to discuss a feature called "playbooks". It has not been described yet, so nothing here says what it is.
+- **Importing a sheet from Battle Party.** On 2026-11-25 the owner said they want to discuss importing a character sheet from their other game project, Battle Party. Its sheet format has not been looked at, so nothing here says how it would be read or what it would map onto.
 
 ## 17. Risks
 
