@@ -1,7 +1,7 @@
 # Character Wizard: design
 
 Date: 2026-11-11
-Status: approved in conversation, awaiting written review. Milestone 2 decisions added 2026-11-11 (sections 4, 5, 6, 8, 10, 12, 15 and 17). Milestone 3 decisions added 2026-11-18 (sections 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16 and 17). Details settled by the Part A reviews added 2026-11-19 (sections 5.2, 5.3, 10.5, 11 and 12). The Features page added 2026-11-21 (sections 2, 4, 5, 10, 13, 14, 15, 16 and 17), approved in conversation and awaiting written review. Details settled while Part B's plan was revised added 2026-11-22 (sections 5.3, 5.4, 5.5, 10.4 and 12), awaiting review. Details settled by the Part B reviews added 2026-11-22 (sections 5.4, 8, 10.1, 10.3, 10.4 and 10.6), awaiting review. Milestone 4 decisions added 2026-11-25 (sections 2, 5.1 to 5.5, 6, 8, 9, 10, 11, 12, 14, 15, 16 and 17), approved in conversation and awaiting written review.
+Status: approved in conversation, awaiting written review. Milestone 2 decisions added 2026-11-11 (sections 4, 5, 6, 8, 10, 12, 15 and 17). Milestone 3 decisions added 2026-11-18 (sections 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16 and 17). Details settled by the Part A reviews added 2026-11-19 (sections 5.2, 5.3, 10.5, 11 and 12). The Features page added 2026-11-21 (sections 2, 4, 5, 10, 13, 14, 15, 16 and 17), approved in conversation and awaiting written review. Details settled while Part B's plan was revised added 2026-11-22 (sections 5.3, 5.4, 5.5, 10.4 and 12), awaiting review. Details settled by the Part B reviews added 2026-11-22 (sections 5.4, 8, 10.1, 10.3, 10.4 and 10.6), awaiting review. Milestone 4 decisions added 2026-11-25 (sections 2, 5.1 to 5.5, 6, 8, 9, 10, 11, 12, 14, 15, 16 and 17); the owner approved the written text the same day. Details settled while milestone 4 Part A's plan was built added 2026-11-25 (sections 5.1, 5.3, 9.3, 10.1, 10.4 and 14), awaiting review.
 
 ## 1. Purpose
 
@@ -193,6 +193,8 @@ A feature with no curated entry and no D&D Beyond tags starts untagged, unless i
 3. `curated`: the curated list.
 4. `roll`: an ability left untagged whose roll is an attack, a save with damage, or damage only is tagged damage.
 
+An edit that sets the tags decides them, even when it sets none: that is how a player removes a tag the roll gave. An ability the player added (section 5.4) is the exception. Its editor cannot tell "none chosen" from "not looked at", so one with no tags is tagged from its roll like any other.
+
 **The curated list (milestone 4)** is one data file in `packages/rules`. It holds names and tags, and no rules text and no D&D Beyond ID.
 
 ```ts
@@ -205,11 +207,12 @@ interface CuratedFeature {
 }
 ```
 
-- **Matching:** an entry matches a class or subclass feature, or an option under one, whose `originName` and `name` equal the entry's `origin` and `feature`. Case and surrounding spaces are ignored. The match is on the sheet's own names; in the eight fixtures a class feature's name is the SRD's (Rage, Second Wind, Channel Divinity, Font of Magic).
+- **Matching:** an entry matches a class or subclass feature, or an option under one, whose `originName` and `name` equal the entry's `origin` and `feature`. Case and surrounding spaces are ignored, and so is the level number D&D Beyond puts before a feature a class gives more than once ("6: Ability Score Improvement"). A curly apostrophe counts as a straight one. The match is on the sheet's own names; in the eight fixtures a class feature's name is the SRD's (Rage, Second Wind, Channel Divinity, Font of Magic).
 - **Reaching the rows:** D&D Beyond names action rows in its own way ("Rage (Enter)", "Channel Divinity: Divine Spark"), so rows are not matched by name. An entry's tags go to each action in the feature's `playKeys` (section 5.5). A spell in `playKeys` keeps D&D Beyond's tags.
 - **Several rows of different purpose:** `rows` gives tags to the row whose name contains the given words ("Turn Undead": control), and the feature's other rows take the entry's own tags.
 - **The feature itself** takes the entry's tags and timing. They decide its label on the Features page (section 10.6) and where its row lands when the player adds it to a view (section 5.5).
-- **Nothing to remember:** an entry with no tags records that the feature was looked at and left untagged on purpose: its effect is already in the sheet's numbers (Unarmored Defense) or it is bookkeeping (Ability Score Improvement). A test can then tell a feature left out on purpose from one forgotten (section 14).
+- **Nothing to remember:** an entry with no tags records that the feature was looked at and left untagged on purpose: its effect is already in the sheet's numbers (Unarmored Defense) or it is bookkeeping (Ability Score Improvement). A test can then tell a feature left out on purpose from one forgotten (section 14). D&D Beyond lists a few bookkeeping entries of its own as features ("Core Fighter Traits", "Fighter Subclass", "Metamagic Options"); the list holds those names too, marked the same way.
+- **Options:** the list has the options the SRD gives a class: the Metamagic options and the Eldritch Invocations, each under its class.
 - **The universal actions** carry tags in their own data: Attack is damage; Dash is movement; Disengage is movement and defence; Dodge is defence; Help is buff; Hide is defence and utility; Influence is social; Search, Study and Utilize are utility; Magic and Ready have none. Attack, Magic and Ready stand for other rows and are marked as never suggested in a turn (section 9.4).
 - **Not covered:** feats, species traits and backgrounds. They are tagged by the roll or by the player.
 - **The Explore rule reads these tags too.** An action the curated list tags utility, social or movement is listed in Explore by the rule of section 10.2, as a spell with those tags already is. Seven universal actions therefore appear in Explore as well as in Combat: Dash, Disengage, Hide, Influence, Search, Study and Utilize. The player can untick any of them.
@@ -263,7 +266,7 @@ One IndexedDB database, `character-wizard`, behind an `AppStorage` interface. (`
 | Store | Record |
 |---|---|
 | `characters` | `id`, `ownerId`, `ddbId`, `name`, `rawJson`, `importedAt`, `updatedAt`, `deleted`, `dirty`. Re-import finds the record by `ddbId` and owner |
-| `items` | `characterId`, `kind`, `key`, `data`, `updatedAt`, `deleted`, `dirty`. The kinds of section 5.2, plus two that never leave the device: `turn` (`action`, `bonus`, `reaction`, `slotSpentThisTurn`), and from milestone 4 `device`, with the key `combat` and the data `{ chips, cardFolded }`: the situation chips that are on, and whether the suggested turn card is folded |
+| `items` | `characterId`, `kind`, `key`, `data`, `updatedAt`, `deleted`, `dirty`. The kinds of section 5.2, plus two that never leave the device: `turn` (`action`, `bonus`, `reaction`, `slotSpentThisTurn`), and from milestone 4 `device`, with the key `combat` and the data `{ chips, cardFolded }`: the situation chips that are on, and whether the suggested turn card is folded. Part A stores the chips; Part B adds the fold |
 | `meta` | The signed-in user's ID and profile as last seen, and the last `rev` fetched from each table |
 
 `dirty` marks a record changed on this device and not yet accepted by the account.
@@ -523,6 +526,7 @@ Three toggles in one line at the top of Combat (section 10.1).
 - A chip stays on until the player taps it off or takes a Short or Long Rest.
 - Chips are held on the device only (section 5.3).
 - A chip is not shown on a character with nothing in Combat for it to raise.
+- A chip that is on counts only while it has something to raise. It can be on with nothing to raise after the player hides or retags what it raised.
 - A chip does not move a row the player positioned by hand. From Part B it still changes the suggested turn (section 9.4).
 
 ### 9.4 Turn plans (Part B)
@@ -628,7 +632,7 @@ Every view is phone first. Each is one scrolling page.
 - Abilities grouped by Action, Bonus Action, Reaction, "No action needed" (timing `free`, for example Action Surge; collapsed) and "Other" (timing `unknown`; shown only when not empty). Abilities that take a minute or more are not listed. Each row has the name, a cost label, tags, a plain-English roll line and a Use button. An edited row also carries the label "edited".
 - From Part B, an "Always on" group (timing `passive`; collapsed; shown only when not empty), so that reminders do not sit among the abilities of "No action needed". Also from Part B, a row whose timing is `passive` and that costs nothing has no Use button. Until Part B, `passive` shares the "No action needed" group.
 - A group whose timing is spent dims but stays visible.
-- Two rows with the same name are told apart by their cost label ("free cast, 3 left" and "pact slot"). Where two rows on a sheet share a name, the kind of cost ("free cast", "pact slot") is also part of each row's accessible name and of its buttons', so a screen reader can tell them apart. A hidden row counts as a twin too, so hiding one of two does not rename the other, and the "Hidden" drawer names each by that fuller name. The editor's title uses it as well.
+- Two rows with the same name are told apart by their cost label ("free cast, 3 left" and "pact slot"). Where two rows on a sheet share a name, the kind of cost ("free cast", "pact slot") is also part of each row's accessible name and of its buttons', so a screen reader can tell them apart. A hidden row counts as a twin too, so hiding one of two does not rename the other, and the "Hidden" drawer names each by that fuller name. The editor's title uses it as well. From milestone 4, a reminder row (section 5.5) that shares its name with another row is called "{name} (feature)" in those names, and does not count as the other row's twin, so adding the reminder renames nothing else.
 - A weapon with a charge pool shows the pool as pips on its row.
 - The Action group states the number of attacks when it is more than one. Using any weapon spends the Action once; attacks within the Action are not counted.
 - A collapsed "Anyone can do this" group for the universal actions. They use the normal row, so Use on Dash spends the Action.
@@ -685,7 +689,7 @@ Playing and arranging are separate, so that nobody moves or edits a row by accid
 
 - Each row shows a drag handle, "Move up" and "Move down" buttons, Edit and Hide, and no Use button. The two buttons do what dragging does, so arranging never requires a drag.
 - Dragging moves a row within its own group. Moving an ability to another group is done by changing its timing in the editor.
-- Combat and Explore each keep their own order. The first drag in a group fixes that group's order as shown; an ability that arrives later goes to the end of its group. From milestone 4 "as shown" is the suggested order (section 9.2), rows that arrive later follow the arranged ones by score, and a group the player has arranged has a "Suggested order" button that forgets the arrangement.
+- Combat and Explore each keep their own order. The first drag in a group fixes that group's order as shown; an ability that arrives later goes to the end of its group. From milestone 4 "as shown" is the suggested order (section 9.2), rows that arrive later follow the arranged ones by score, and a group the player has arranged has a "Suggested order" button that forgets the arrangement. The situation chips stay on screen while arranging, and a chip that is on raises rows here as it does in the view, so a drag made then fixes the group in the raised order.
 - A "Hidden" drawer lists hidden abilities, each with Restore.
 - From milestone 4 Part C, Combat's "Edit list" has a "Not suggested" drawer: each ability and each pair the player marked, with "Suggest again" (section 9.5). It is shown only when not empty.
 - "Add an ability" opens the editor with three more fields: a name, a plain-text description, and a concentration tick box. Its cost is nothing, limited uses, or a spell slot of a chosen level. Its "Shown in" starts with the view it was added from ticked, so the new row appears where the player is. A custom ability can also be deleted from its editor.
@@ -792,7 +796,7 @@ The third choice in the header switch. It answers "what does my character have?"
 
 - **Converter and sheet maths:** each real character is a fixture. The stored JSON goes in; attack bonuses, save DC, slot counts and limited-use maximums must match what D&D Beyond's own sheet displays. Fixtures have `username`, `userId`, `campaign` and avatar URLs removed before they are committed.
 - **Generality:** the converter is also tested with synthetic input containing unknown activation types, unknown reset types, unknown tags and features with no structure at all. Each must produce a displayable ability and never an error.
-- **Coverage gap:** Druid, Monk, Paladin and Ranger have curated tags but no real fixture yet. Their maths is unverified against a real sheet until a fixture for each is added. From milestone 4 the same holds for their curated tags: they are written from the SRD and checked by reading, and whether their names match a real sheet's is unverified.
+- **Coverage gap:** Druid, Monk, Paladin and Ranger have curated tags but no real fixture yet. Their maths is unverified against a real sheet until a fixture for each is added. From milestone 4 the same holds for their curated tags: they are written from the SRD and checked by reading, and whether their names match a real sheet's is unverified. The same is true of every feature above the fixtures' levels, and of eleven of the twelve subclass names: Life Domain is the only SRD subclass a fixture has. A name that does not match does no harm; that feature behaves as it did before milestone 4.
 - **Rules and suggestions:** table-driven tests. A character plus a turn state goes in; expected availability, ordering and plans come out. For example, for the level 3 Warlock: Hex plus Eldritch Blast is legal; Hex plus Arms of Hadar is not (two slots); a free Misty Step plus Arms of Hadar is legal.
 - **Milestone 4, rules:** scoring, order, chips, plans, reasons, tallies and feedback are tested with abilities and text made up in the test. The fixtures add evidence: an untagged class action with a curated entry comes out tagged; a homebrew attack with no tags comes out tagged damage from its roll; and the Warlock example above runs on the Warlock fixture.
 - **Milestone 4, the curated list:** every class or subclass feature in the fixtures whose `originName` the list knows must have an entry, with tags or marked "nothing to remember". No entry may contain a run of digits, which is what an ID would look like. Every `rows` entry on a feature the fixtures have must match a row.
