@@ -3,7 +3,7 @@ import { memoryStorage } from './memory';
 import { serial } from './serial';
 import type { AppStorage } from './types';
 
-export { STATE_KEY, SYNCED_KINDS } from './types';
+export { DEVICE_KEY, STATE_KEY, SYNCED_KINDS } from './types';
 export type { AppStorage, ItemKind, StoredCharacter, StoredItem, SyncedKind, Update } from './types';
 export { memoryStorage } from './memory';
 export { idbStorage } from './idb';

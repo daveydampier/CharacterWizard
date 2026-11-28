@@ -1,4 +1,5 @@
 import type { CustomAbility } from '@cw/model';
+import { combatGroups, exploreAbilities } from '@cw/rules';
 import { describe, expect, it } from 'vitest';
 import { loadRaw } from '../../../test-utils/fixtures';
 import { memoryStorage, type AppStorage, type StoredItem } from './storage';
@@ -263,6 +264,107 @@ describe('order', () => {
     state().setOrder('explore', ['a', 'b']);
     await settle();
     expect((await itemsOf(storage, record.id, 'order'))[0].updatedAt).toBe(first.updatedAt);
+  });
+});
+
+describe('giving a group back to the suggested order', () => {
+  const groups = () => {
+    const sheet = state().sheet;
+    if (!sheet) throw new Error('no character is open');
+    return combatGroups(sheet);
+  };
+  const keys = (list: { key: string }[]): string[] => list.map((a) => a.key);
+  const BONUS = ['Hex', 'Misty Step', 'Misty Step', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond'];
+
+  it('forgets that group\'s keys, keeps another group\'s, and puts its rows back in suggested order', async () => {
+    await seed('vlad');
+    const bonus = keys(groups().bonus);
+    const action = keys(groups().action);
+    expect(names(groups().bonus)).toEqual(BONUS);
+    state().setOrder('combat', [...bonus].reverse());
+    state().setOrder('combat', [...action].reverse());
+    expect(names(groups().bonus)).toEqual([...BONUS].reverse());
+
+    state().resetOrder('combat', bonus);
+    expect(state().edits.order.combat).toEqual([...action].reverse());
+    expect(state().sheet?.layout.order.combat).toEqual([...action].reverse());
+    expect(names(groups().bonus)).toEqual(BONUS);
+    expect(keys(groups().action)).toEqual([...action].reverse());
+    expect(state().edits.order.explore).toEqual([]);
+  });
+
+  it('stores what is left as the view\'s one order item, to be sent', async () => {
+    const storage = memoryStorage();
+    const server = testServer();
+    const record = await seed('vlad', storage, testRemote(server));
+    const bonus = keys(groups().bonus);
+    const action = keys(groups().action);
+    state().setOrder('combat', [...bonus].reverse());
+    state().setOrder('combat', [...action].reverse());
+    await settle();
+    await state().syncNow();
+    expect(state().syncState).toBe('saved');
+
+    state().resetOrder('combat', bonus);
+    await settle();
+    expect(state().syncState).toBe('waiting');
+    expect(await itemsOf(storage, record.id, 'order')).toMatchObject([
+      { key: 'combat', data: [...action].reverse(), deleted: false, dirty: true },
+    ]);
+    // The last arranged group given back leaves an empty order, which is still the view's item.
+    state().resetOrder('combat', action);
+    expect(state().edits.order.combat).toEqual([]);
+    await settle();
+    expect(await itemsOf(storage, record.id, 'order')).toMatchObject([{ key: 'combat', data: [], deleted: false, dirty: true }]);
+    expect(editsFrom(await storage.listItems(record.id))).toEqual(state().edits);
+  });
+
+  it('writes nothing when the group was not arranged', async () => {
+    const storage = memoryStorage();
+    const record = await seed('vlad', storage);
+    const bonus = keys(groups().bonus);
+    state().resetOrder('combat', bonus);
+    await settle();
+    expect(await itemsOf(storage, record.id, 'order')).toEqual([]);
+
+    state().setOrder('combat', [...keys(groups().action)].reverse());
+    await settle();
+    const [first] = await itemsOf(storage, record.id, 'order');
+    const before = state().edits;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    state().resetOrder('combat', bonus);
+    state().resetOrder('explore', bonus);
+    await settle();
+    expect(state().edits).toBe(before);
+    expect(await itemsOf(storage, record.id, 'order')).toEqual([first]);
+  });
+
+  it('forgets a group that was only partly arranged, and works for Explore too', async () => {
+    const storage = memoryStorage();
+    const record = await seed('vlad', storage);
+    const sheet = () => state().sheet ?? (() => { throw new Error('no character is open'); })();
+    const suggested = keys(exploreAbilities(sheet()));
+    // Only two of the group's keys are in the order, as when rows arrived after it was arranged.
+    state().setOrder('explore', [suggested[2], suggested[0]]);
+    expect(keys(exploreAbilities(sheet())).slice(0, 2)).toEqual([suggested[2], suggested[0]]);
+    state().resetOrder('explore', suggested);
+    expect(state().edits.order.explore).toEqual([]);
+    expect(keys(exploreAbilities(sheet()))).toEqual(suggested);
+    await settle();
+    expect(await itemsOf(storage, record.id, 'order')).toMatchObject([{ key: 'explore', data: [], dirty: true }]);
+  });
+
+  it('does nothing until the saved state has loaded', async () => {
+    const storage = memoryStorage();
+    const record = await seed('vlad', storage);
+    const bonus = keys(groups().bonus);
+    state().setOrder('combat', [...bonus].reverse());
+    await settle();
+    await state().init(storage, testRemote());
+    const opening = state().open(record.id);
+    state().resetOrder('combat', bonus);
+    await opening;
+    expect(state().edits.order.combat).toEqual([...bonus].reverse());
   });
 });
 
