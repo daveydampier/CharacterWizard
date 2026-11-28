@@ -5,6 +5,7 @@ import {
 import { buildAbilities, resources, type Resource } from './abilities';
 import { savingThrows, skillLevel, skills } from './checks';
 import { abilityScores, hasModifier, proficiencyBonus } from './core';
+import { tagAbilities } from './curated';
 import { armorClass, attacksPerAction, initiative } from './defence';
 import { arrangeFeatures, featureAbility, featureSource, hiddenOnSheet, type FeatureGroup, type FeatureSource } from './features';
 import { conditionalNotes, type Note } from './notes';
@@ -95,7 +96,7 @@ export function buildSheet(c: Character): Sheet {
     slots,
     pactSlots: pact,
     resources: resources(c),
-    abilities: buildAbilities(c),
+    abilities: tagAbilities(buildAbilities(c), c.features),
     universal: universalActions(),
     notes: conditionalNotes(c),
     featureSource: source,

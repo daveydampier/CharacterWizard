@@ -102,7 +102,7 @@ describe('ticking a feature into a view', () => {
   it('lists it in Explore alone when only that box is ticked', () => {
     const base = sheetOf('vlad');
     const sheet = edited(base, { Alert: { inExplore: true } });
-    expect(names(exploreAbilities(sheet))).toEqual([...names(exploreAbilities(base)), 'Alert']);
+    expect(names(exploreAbilities(sheet)).sort()).toEqual([...names(exploreAbilities(base)), 'Alert'].sort());
     expect(names(combatGroups(sheet).passive)).toEqual(names(combatGroups(base).passive));
   });
 

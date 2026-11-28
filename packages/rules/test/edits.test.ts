@@ -269,7 +269,9 @@ describe('which views list an ability', () => {
     const sheet = sheetOf('vlad');
     expect(defaultViews(named(sheet, 'Hex'))).toEqual({ combat: true, explore: false });
     expect(defaultViews(named(sheet, 'Misty Step', 'slot'))).toEqual({ combat: true, explore: true });
-    expect(defaultViews(named(sheet, 'Dash'))).toEqual({ combat: true, explore: false });
+    // Dash is tagged movement, which Explore lists. Dodge is tagged defence, which it does not.
+    expect(defaultViews(named(sheet, 'Dash'))).toEqual({ combat: true, explore: true });
+    expect(defaultViews(named(sheet, 'Dodge'))).toEqual({ combat: true, explore: false });
     expect(defaultViews({ ...named(sheet, 'Hex'), timing: 'long' })).toEqual({ combat: false, explore: true });
     expect(defaultViews({ ...named(sheet, 'Hex'), ritual: true })).toEqual({ combat: true, explore: true });
   });

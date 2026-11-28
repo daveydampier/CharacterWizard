@@ -5,6 +5,8 @@ export * from './attacks';
 export * from './spellcasting';
 export * from './resources';
 export * from './tags';
+export * from './curated';
+export { CURATED_FEATURES } from './curated-features';
 export * from './abilities';
 export * from './text';
 export * from './notes';

@@ -447,12 +447,13 @@ describe('AbilityEditor', () => {
 
   it('edits a universal action, which stays under "Anyone can do this"', async () => {
     await open('vlad');
-    const dialog = await edit('Dash');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Movement' }));
+    // Ready is one of the two universal actions that start with no tags.
+    const dialog = await edit('Ready');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Defence' }));
     await save();
-    expect(ability('Dash').tags).toEqual(['movement']);
-    expect(row('Dash')).toHaveTextContent('edited');
-    expect(row('Dash').closest('details')).toHaveTextContent('Anyone can do this');
+    expect(ability('Ready').tags).toEqual(['defence']);
+    expect(row('Ready')).toHaveTextContent('edited');
+    expect(row('Ready').closest('details')).toHaveTextContent('Anyone can do this');
   });
 
   it('takes a universal action out of Combat when Combat is unticked', async () => {

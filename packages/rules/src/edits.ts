@@ -2,6 +2,7 @@ import type {
   Ability, AbilityEdit, CharacterEdits, CustomAbility, Roll, Tag, Timing, UsesEdit, ViewName,
 } from '@cw/model';
 import type { Resource } from './abilities';
+import { withRollTags } from './curated';
 import { arrangeFeatures, featureAbility, isFeatureKey } from './features';
 import type { Sheet } from './sheet';
 
@@ -56,7 +57,10 @@ const escapeHtml = (text: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/\r?\n/g, '<br>');
 
-/** A custom ability as a row. A cost in uses spends from a pool under the ability's own key. */
+/**
+ * A custom ability as a row. A cost in uses spends from a pool under the ability's own key. Its
+ * tags are the player's; one they gave no tags is tagged from its roll, as an imported ability is.
+ */
 function customAbility(custom: CustomAbility, sheet: Sheet): Ability {
   const cost: Ability['cost'] =
     custom.cost.kind === 'uses'
@@ -64,7 +68,7 @@ function customAbility(custom: CustomAbility, sheet: Sheet): Ability {
       : custom.cost.kind === 'slot'
         ? { kind: 'slot', minLevel: custom.cost.minLevel, pact: sheet.pactSlots !== null && Object.keys(sheet.slots).length === 0 }
         : { kind: 'none' };
-  return {
+  return withRollTags({
     key: custom.key,
     name: custom.name,
     source: 'custom',
@@ -79,8 +83,8 @@ function customAbility(custom: CustomAbility, sheet: Sheet): Ability {
     area: false,
     description: escapeHtml(custom.description),
     notes: [],
-    tagSource: 'user',
-  };
+    tagSource: custom.tags.length > 0 ? 'user' : 'none',
+  });
 }
 
 const usesPool = (ability: Ability, key: string): boolean =>
@@ -124,7 +128,8 @@ export function applyEdits(sheet: Sheet, edits: CharacterEdits): Sheet {
     let next: Ability = ability;
     if (change.timing) next = { ...next, timing: change.timing };
     if (change.tags) next = { ...next, tags: change.tags, tagSource: 'user' };
-    if (change.roll) next = { ...next, roll: change.roll };
+    // A new roll can give an untagged ability its tag, or take away the one the old roll gave.
+    if (change.roll) next = withRollTags({ ...next, roll: change.roll });
     // An ability that costs a spell slot keeps that cost, and so does one whose item's charges are
     // spent by hand on its row: their uses cannot be edited.
     if (change.uses && canEditUses(next)) {

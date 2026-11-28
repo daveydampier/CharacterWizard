@@ -252,7 +252,11 @@ export interface Ability {
   description: string;
   /** Short facts from the sheet, shown on the row. */
   notes: string[];
-  tagSource: 'import' | 'curated' | 'user' | 'none';
+  /**
+   * Where the tags came from: the player's edit, D&D Beyond, the curated list, or the ability's
+   * own roll. 'none' when nothing has tagged it.
+   */
+  tagSource: 'import' | 'curated' | 'user' | 'roll' | 'none';
 }
 
 /** Which parts of the current turn are used up. True means spent. */

@@ -51,17 +51,20 @@ describe('combatGroups', () => {
 });
 
 describe('exploreAbilities', () => {
+  /** The universal actions tagged utility, social or movement, which every character has. */
+  const ANYONE = ['Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize'];
+
   it('lists utility, social and movement abilities, rituals and long abilities', () => {
     expect(exploreAbilities(sheetOf('vlad')).map((a) => a.name)).toEqual([
-      'Charm Person', 'Misty Step', 'Phantasmal Force', 'Misty Step', 'Magical Cunning',
+      'Charm Person', 'Misty Step', 'Phantasmal Force', 'Misty Step', 'Magical Cunning', ...ANYONE,
     ]);
     expect(exploreAbilities(sheetOf('minkis')).map((a) => a.name)).toEqual([
-      'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Mind Spike', 'Message', 'Mage Hand',
+      'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Mind Spike', 'Message', 'Mage Hand', ...ANYONE,
     ]);
   });
 
   it('leaves out an untagged feature with a combat timing', () => {
     expect(exploreAbilities(sheetOf('danger')).map((a) => a.name)).not.toContain('Second Wind');
-    expect(exploreAbilities(sheetOf('franny')).map((a) => a.name)).toEqual(['Beast Sense', 'Speak with Animals']);
+    expect(exploreAbilities(sheetOf('franny')).map((a) => a.name)).toEqual(['Beast Sense', 'Speak with Animals', ...ANYONE]);
   });
 });

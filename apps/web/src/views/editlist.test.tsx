@@ -8,6 +8,9 @@ import { useStore } from '../store';
 import { ability, seed } from '../test/helpers';
 import { moved } from './EditList';
 
+/** The universal actions tagged utility, social or movement: Explore lists them on every character. */
+const ANYONE = ['Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize'];
+
 async function open(slug: Slug, view: View = 'combat') {
   const record = await seed(slug);
   const screenOf = render(<CharacterScreen id={record.id} view={view} />);
@@ -130,7 +133,7 @@ describe('Edit list', () => {
     show('explore');
     await screen.findByRole('region', { name: 'Out of combat abilities' });
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Phantasmal Force', 'Misty Step (free cast)', 'Magical Cunning',
+      'Charm Person', 'Misty Step (pact slot)', 'Phantasmal Force', 'Misty Step (free cast)', 'Magical Cunning', ...ANYONE,
     ]);
     await arrange();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Abilities']);
@@ -138,13 +141,13 @@ describe('Edit list', () => {
     await tap('Move Magical Cunning up');
     await tap('Move Magical Cunning up');
     expect(arranged('Abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)',
+      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)', ...ANYONE,
     ]);
     await done();
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)',
+      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)', ...ANYONE,
     ]);
-    expect(state().edits.order.explore).toHaveLength(5);
+    expect(state().edits.order.explore).toHaveLength(12);
 
     show('combat');
     await screen.findByRole('region', { name: 'Action' });
@@ -256,7 +259,7 @@ describe('Edit list', () => {
 
   it('is reached from Explore even when no ability is listed there', async () => {
     await open('franny', 'explore');
-    for (const name of ['Beast Sense', 'Speak with Animals']) state().setEdit(ability(name).key, { inExplore: false });
+    for (const name of ['Beast Sense', 'Speak with Animals', ...ANYONE]) state().setEdit(ability(name).key, { inExplore: false });
     await arrange();
     expect(screen.queryByRole('region')).toBeNull();
     await done();
