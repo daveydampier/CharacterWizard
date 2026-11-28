@@ -1,5 +1,6 @@
-import type { Ability } from '@cw/model';
-import { sortByOrder, viewsOf } from './edits';
+import { CHIPS, type Ability, type Chip } from '@cw/model';
+import { suggestedOrder, viewsOf } from './edits';
+import { NO_RANKING, chipRaises, score, type Ranking } from './score';
 import type { Sheet } from './sheet';
 
 export interface CombatGroups {
@@ -18,11 +19,12 @@ export interface CombatGroups {
 
 export type CombatGroupName = keyof CombatGroups;
 
-/**
- * The Combat view's groups, each in the player's order. An ability is listed unless it takes a
- * minute or more, or the player has chosen otherwise.
- */
-export function combatGroups(sheet: Sheet): CombatGroups {
+/** Every row of the Combat view, group after group. */
+export const combatRows = (groups: CombatGroups): Ability[] =>
+  (Object.keys(groups) as CombatGroupName[]).flatMap((name) => groups[name]);
+
+/** The abilities Combat lists, each in the group for its timing, in sheet order. */
+function listedInCombat(sheet: Sheet): CombatGroups {
   const groups: CombatGroups = { action: [], bonus: [], reaction: [], free: [], passive: [], other: [], universal: [] };
   for (const a of sheet.abilities) {
     if (!viewsOf(sheet, a).combat) continue;
@@ -31,16 +33,35 @@ export function combatGroups(sheet: Sheet): CombatGroups {
     else groups.other.push(a);
   }
   groups.universal = sheet.universal.filter((a) => viewsOf(sheet, a).combat);
-  const order = sheet.layout.order.combat;
-  for (const name of Object.keys(groups) as CombatGroupName[]) groups[name] = sortByOrder(groups[name], order);
   return groups;
 }
 
 /**
- * The Explore view's abilities, in the player's order: those tagged utility, social or movement,
- * rituals, anything taking a minute or more, and whatever the player has put there.
+ * The Combat view's groups. An ability is listed unless it takes a minute or more, or the player
+ * has chosen otherwise. Within a group the rows the player positioned come first and the rest
+ * follow by score (spec section 9.2); a chip that is on raises what it is for.
+ */
+export function combatGroups(sheet: Sheet, ranking: Ranking = NO_RANKING): CombatGroups {
+  const groups = listedInCombat(sheet);
+  const order = sheet.layout.order.combat;
+  for (const name of Object.keys(groups) as CombatGroupName[]) {
+    groups[name] = suggestedOrder(groups[name], order, (a) => score(a, 'combat', ranking));
+  }
+  return groups;
+}
+
+/**
+ * The Explore view's abilities: those tagged utility, social or movement, rituals, anything
+ * taking a minute or more, and whatever the player has put there. The rows the player positioned
+ * come first and the rest follow by score. The situation chips belong to Combat and do not count here.
  */
 export function exploreAbilities(sheet: Sheet): Ability[] {
   const listed = [...sheet.abilities, ...sheet.universal].filter((a) => viewsOf(sheet, a).explore);
-  return sortByOrder(listed, sheet.layout.order.explore);
+  return suggestedOrder(listed, sheet.layout.order.explore, (a) => score(a, 'explore'));
+}
+
+/** The chips worth showing: those with at least one row in Combat to raise. */
+export function usefulChips(sheet: Sheet): Chip[] {
+  const rows = combatRows(listedInCombat(sheet));
+  return CHIPS.filter((chip) => rows.some((a) => chipRaises(chip, a)));
 }

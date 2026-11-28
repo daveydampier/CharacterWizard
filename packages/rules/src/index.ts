@@ -16,4 +16,6 @@ export * from './sheet';
 export * from './play';
 export * from './normalise';
 export * from './edits';
+export * from './settings';
+export * from './score';
 export * from './views';

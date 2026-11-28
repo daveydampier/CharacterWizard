@@ -6,10 +6,10 @@ import { SLUGS, loadRaw } from '../../../test-utils/fixtures';
 const sheetOf = (slug: (typeof SLUGS)[number]) => buildSheet(convertCharacter(loadRaw(slug)));
 
 describe('combatGroups', () => {
-  it('groups by timing and keeps the sheet\'s order', () => {
+  it('groups by timing', () => {
     const groups = combatGroups(sheetOf('vlad'));
     expect(groups.action.slice(0, 4).map((a) => a.name)).toEqual([
-      'Wurms Claw - Sword', 'Wurms Claw - Axe', 'Wurms Claw - Hammer', 'Unarmed Strike',
+      'Phantasmal Force', 'Wurms Claw - Sword', 'Wurms Claw - Axe', 'Wurms Claw - Hammer',
     ]);
     expect(groups.bonus.map((a) => a.name)).toEqual([
       'Hex', 'Misty Step', 'Misty Step', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond',
@@ -46,7 +46,8 @@ describe('combatGroups', () => {
     const { universal, ...groups } = combatGroups(sheet);
     const shown = Object.values(groups).reduce((n, list) => n + list.length, 0);
     expect(shown).toBe(sheet.abilities.filter((a) => a.timing !== 'long').length);
-    expect(universal).toEqual(sheet.universal);
+    const byKey = (a: { key: string }, b: { key: string }) => a.key.localeCompare(b.key);
+    expect([...universal].sort(byKey)).toEqual([...sheet.universal].sort(byKey));
   });
 });
 
@@ -56,11 +57,11 @@ describe('exploreAbilities', () => {
 
   it('lists utility, social and movement abilities, rituals and long abilities', () => {
     expect(exploreAbilities(sheetOf('vlad')).map((a) => a.name)).toEqual([
-      'Charm Person', 'Misty Step', 'Phantasmal Force', 'Misty Step', 'Magical Cunning',
+      'Phantasmal Force', 'Charm Person', 'Misty Step', 'Misty Step', 'Magical Cunning',
       'Pact of the Blade: Conjure', 'Pact of the Blade: Bond', ...ANYONE,
     ]);
     expect(exploreAbilities(sheetOf('minkis')).map((a) => a.name)).toEqual([
-      'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Mind Spike', 'Message', 'Mage Hand', 'Arcane Recovery',
+      'Mind Spike', 'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Message', 'Mage Hand', 'Arcane Recovery',
       ...ANYONE,
     ]);
   });

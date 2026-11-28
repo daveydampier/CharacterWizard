@@ -114,7 +114,7 @@ describe('Edit list', () => {
     expect(played('Bonus Action')).toEqual([
       'Misty Step (free cast)', 'Misty Step (pact slot)', 'Hex', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond',
     ]);
-    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Wurms Claw - Axe']);
+    expect(played('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
   });
 
   it('disables moving the first row up and the last row down', async () => {
@@ -131,16 +131,16 @@ describe('Edit list', () => {
 
   it('keeps an order for each view: arranging Combat leaves Explore alone, and the other way round', async () => {
     const { show } = await open('vlad');
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Charm Person', 'Phantasmal Force']);
+    expect(played('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
     await arrange();
-    await tap('Move Phantasmal Force up');
+    await tap('Move Phantasmal Force down');
     await done();
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Phantasmal Force', 'Charm Person']);
+    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
 
     show('explore');
     await screen.findByRole('region', { name: 'Out of combat abilities' });
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Phantasmal Force', 'Misty Step (free cast)', 'Magical Cunning', ...ANYONE,
+      'Phantasmal Force', 'Charm Person', 'Misty Step (pact slot)', 'Misty Step (free cast)', 'Magical Cunning', ...ANYONE,
     ]);
     await arrange();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Abilities']);
@@ -148,17 +148,17 @@ describe('Edit list', () => {
     await tap('Move Magical Cunning up');
     await tap('Move Magical Cunning up');
     expect(arranged('Abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)', ...ANYONE,
+      'Phantasmal Force', 'Charm Person', 'Magical Cunning', 'Misty Step (pact slot)', 'Misty Step (free cast)', ...ANYONE,
     ]);
     await done();
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)', ...ANYONE,
+      'Phantasmal Force', 'Charm Person', 'Magical Cunning', 'Misty Step (pact slot)', 'Misty Step (free cast)', ...ANYONE,
     ]);
     expect(state().edits.order.explore).toHaveLength(14);
 
     show('combat');
     await screen.findByRole('region', { name: 'Action' });
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Phantasmal Force', 'Charm Person']);
+    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
     expect(played('Bonus Action')[0]).toBe('Hex');
   });
 
@@ -233,14 +233,14 @@ describe('Edit list', () => {
   it('arranges and hides the universal actions like any other row', async () => {
     await open('vlad');
     await arrange();
-    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Attack', 'Dash', 'Disengage']);
-    await tap('Move Dash up');
+    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Attack', 'Help', 'Disengage']);
+    await tap('Move Help up');
     await tap('Hide Disengage');
-    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Dash', 'Attack', 'Dodge']);
+    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Help', 'Attack', 'Dodge']);
     await done();
     const universal = screen.getByText('Anyone can do this').closest('details');
     if (!universal) throw new Error('no universal group');
-    expect(within(universal).getAllByRole('article').map((a) => a.getAttribute('aria-label')).slice(0, 3)).toEqual(['Dash', 'Attack', 'Dodge']);
+    expect(within(universal).getAllByRole('article').map((a) => a.getAttribute('aria-label')).slice(0, 3)).toEqual(['Help', 'Attack', 'Dodge']);
   });
 
   it('opens the editor from a row, and shows the change in the list', async () => {
@@ -299,7 +299,7 @@ describe('dragging with the keyboard', () => {
     await userEvent.keyboard('[ArrowDown]');
     await userEvent.keyboard('[Space]');
     expect(arranged('Bonus Action').slice(0, 3)).toEqual(['Misty Step (pact slot)', 'Misty Step (free cast)', 'Hex']);
-    expect(arranged('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Wurms Claw - Axe']);
+    expect(arranged('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
     await done();
     expect(played('Bonus Action').slice(0, 3)).toEqual(['Misty Step (pact slot)', 'Misty Step (free cast)', 'Hex']);
   });

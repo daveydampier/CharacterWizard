@@ -6,7 +6,7 @@ import { withRollTags } from './curated';
 import { arrangeFeatures, featureAbility, isFeatureKey } from './features';
 import type { Sheet } from './sheet';
 
-export { sortByOrder, withGroupOrder } from './order';
+export { isArranged, sortByOrder, suggestedOrder, withGroupOrder, withoutGroupOrder } from './order';
 
 export const emptyEdits = (): CharacterEdits => ({ abilities: {}, custom: [], order: { combat: [], explore: [], features: [] } });
 

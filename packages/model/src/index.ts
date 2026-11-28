@@ -280,6 +280,13 @@ export interface PlayState {
 /** The two views. Each keeps its own order of abilities. */
 export type ViewName = 'combat' | 'explore';
 
+/**
+ * The situation chips of the Combat view: toggles that say what is going on in the fight.
+ * 'ally-hurt' is "Ally is hurt", 'in-trouble' is "I'm in trouble" and 'many-enemies' is "Lots of enemies".
+ */
+export const CHIPS = ['ally-hurt', 'in-trouble', 'many-enemies'] as const;
+export type Chip = (typeof CHIPS)[number];
+
 /** A list the player can put in order: the two views, and the Features page. */
 export type OrderName = ViewName | 'features';
 
