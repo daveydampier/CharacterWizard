@@ -1,4 +1,6 @@
 import type { Ability, Character, Feature } from '@cw/model';
+import { curatedEntry, type CuratedFeature } from './curated';
+import { CURATED_FEATURES } from './curated-features';
 import { sortByOrder } from './order';
 
 /** A feature, with the options chosen within it. */
@@ -154,10 +156,10 @@ const SOURCE: Record<Feature['origin'], Ability['source']> = {
 };
 
 /**
- * A feature as a row in play: a reminder under the feature's own key, name and description. It is
- * passive and has no roll, cost or tags until the player gives it some.
+ * A feature as a reminder row: the feature's own key, name and description, passive, with no
+ * roll, cost or tags. This is all the row of a feature that already has abilities ever is.
  */
-export function featureAbility(f: Feature): Ability {
+export function featureReminder(f: Feature): Ability {
   return {
     key: f.key,
     name: f.name,
@@ -175,4 +177,17 @@ export function featureAbility(f: Feature): Ability {
     notes: [],
     tagSource: 'none',
   };
+}
+
+/**
+ * A feature with no ability of its own, as a row in play. It is a reminder with no roll and no
+ * cost. Where the curated list tags the feature, the row takes those tags, and the list's timing
+ * for it, so that it lands in the right group when the player adds it to a view. Otherwise it is
+ * passive and untagged until the player says more.
+ */
+export function featureAbility(f: Feature, list: CuratedFeature[] = CURATED_FEATURES): Ability {
+  const row = featureReminder(f);
+  const entry = curatedEntry(f, list);
+  if (!entry || entry.tags.length === 0) return row;
+  return { ...row, tags: [...entry.tags], tagSource: 'curated', timing: entry.timing ?? 'passive' };
 }
