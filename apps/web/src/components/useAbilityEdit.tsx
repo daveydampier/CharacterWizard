@@ -19,11 +19,12 @@ interface Editing {
 
 /**
  * What a view needs to make Edit work. An ability the player added opens the custom ability
- * editor. A feature that already has rows in play opens the small editor that only hides it.
- * Everything else opens the ordinary one: an ability from the sheet, a custom action imported
- * from D&D Beyond, and a feature with no ability of its own, which is edited as the row it would
- * be in play. The row is remembered by key, so the editor closes by itself if the row leaves the
- * sheet while it is open.
+ * editor. A feature that already has rows in play opens the small editor that shows it in a view
+ * as a reminder, or hides it; so does its reminder row, from the view that lists it. Everything
+ * else opens the ordinary one: an ability from the sheet, a custom action imported from D&D
+ * Beyond, and a feature with no ability of its own, which is edited as the row it would be in
+ * play. The row is remembered by key, so the editor closes by itself if the row leaves the sheet
+ * while it is open.
  */
 export function useAbilityEdit(): Editing {
   const sheet = useStore((s) => s.sheet);
@@ -32,13 +33,14 @@ export function useAbilityEdit(): Editing {
   const close = (): void => setTarget(null);
 
   const key = target !== null && 'key' in target ? target.key : null;
-  const ability = sheet && key !== null
+  // Looked for first: such a feature's reminder row is on the sheet under the feature's own key.
+  const feature = sheet && key !== null
+    ? sheet.featureSource.list.find((f) => f.key === key && f.playKeys.length > 0)
+    : undefined;
+  const ability = sheet && key !== null && !feature
     ? [...sheet.abilities, ...sheet.universal].find((a) => a.key === key) ?? sheet.featureRows[key]
     : undefined;
   const custom = ability?.source === 'custom' ? customs.find((c) => c.key === ability.key) : undefined;
-  const feature = sheet && key !== null && !ability
-    ? sheet.featureSource.list.find((f) => f.key === key && f.playKeys.length > 0)
-    : undefined;
 
   // Forget a row that has left the sheet, so its editor does not come back if the row does.
   useEffect(() => {
