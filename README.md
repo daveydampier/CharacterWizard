@@ -43,11 +43,11 @@ The imported sheet is never changed. A player's edits are stored beside it and a
 
 ## Tags and order
 
-Every row has tags that say what it is for (damage, healing, control and so on). The tags decide which rows Explore lists and what order the rows are in.
+Every row has tags that say what it is for (damage, healing, control and so on). The tags help decide which rows Explore lists, and the order the rows are in.
 
 - **Where tags come from,** first that has any: the player's own edit, D&D Beyond (spells and weapons), a curated list of SRD class features in `packages/rules/src/curated-features.ts`, and the ability's own roll (an attack is damage). A sheet the curated list says nothing about, homebrew included, works as before and is tagged by its rolls and by the player.
 - **Rows the player arranged come first and never move.** The rest are in suggested order: the best tag for the view, then bigger damage dice. "Edit list" has a "Suggested order" button for any group the player arranged.
-- **The order is steady while playing.** Using an ability, Undo, "Start my turn" and a rest do not move a row. An edit or a situation chip does, at once.
+- **The order is steady while playing.** Using an ability, Undo and "Start my turn" do not move a row. A rest moves rows only by turning the situation chips off. An edit or a chip does, at once.
 - **Situation chips** at the top of Combat ("Ally is hurt", "I'm in trouble", "Lots of enemies") raise what the moment calls for. They are kept on the device only, and a rest turns them off.
 - **The Features page** labels a feature that would help in a view ("Useful in Combat") and adds it with one tap. The app still adds nothing by itself.
 - Every weight is in `packages/rules/src/settings.ts`.

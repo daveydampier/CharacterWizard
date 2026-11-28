@@ -14,21 +14,6 @@ Found while the plan was being checked. All five were settled in milestone 4 Par
 - "Remove access" on the Players screen does not ask first. Approving again undoes it.
 - A card under "Table" shows the owner's name and not the import date.
 
-## Milestone 4, Part A
-
-Found while Part A's plan (`2026-11-25-milestone-4-part-a-tags-and-order.md`) was being built and checked. Smallest first. None blocks merging.
-
-- Two reminder rows with the same name are both called "{name} (feature)". The Fighter fixture has two options named Intelligence that both have rows in play; ticking both into Combat gives two rows with one accessible name. The Features page tells them apart; a view's rows do not.
-- A reminder row's editor is titled "Edit {name}", the same as the editor of its own ability row of that name.
-- The copy of a feature that D&D Beyond hides (the second Rage) has no rows in play, so if the player restores it, it reads "Useful in Combat" beside the Rage that is "In play".
-- Weapon Mastery reads "Useful in Combat" on every class that has it. It is a reminder worth having for some players and noise for others.
-- With a chip on, "Edit list" shows the raised order, and moving a row then fixes that group as shown. The raised order becomes the player's arrangement for it. "Suggested order" undoes it.
-- When the last arranged group is given back to the suggested order, the order item is stored as an empty list, not as deleted.
-- A pasted import now converts the JSON and builds the sheet three times (the screen's check, the store's check, and the sheet itself). It was measured at under a millisecond a time.
-- "Check again" on the waiting screen says "Couldn't reach your account. Try again." when the session has ended for a player whose profile is already known. Signing out and in is what helps there, and only the screen for a profile that is not yet known says so.
-- The quiet first second of "Checking your account" is timed from when the screen appears, not from when the account changes.
-- The tags in the curated list are judgements, and nothing reports a wrong one. Whoever plays a class should read its entries.
-
 ## Found by the task reviews of Part A
 
 Every task was reviewed after it was built. The reviews found thirteen faults in the plan's own code that were fixed as they were found, each with a test that fails without the fix: the in-memory account's import could throw; the database's write functions could deadlock, could report a passing failure as a permanent refusal, and counted the ten-character limit before taking their lock; claiming a device's characters at first sign-in could throw away a copy; a failed Discord sign-in was swallowed; a saved state that could not be read could be overwritten; a pill flipped during a fetch could undo another device's spending; a tap during a fetch's read-back could be lost; a damaged fetched character could throw; and a sync still running at sign-out could write a signed-out player's data back to the device.
@@ -232,3 +217,41 @@ Updated 2026-11-25. The owner ran Task 13 Step 9's five checks on real devices (
 - One database test ("gives them a profile: named as on Discord, not approved, not an admin") failed once in a full run while Part B's plan was being built, and passed on three reruns and in every later run. Nothing in Part B touches the database. If it fails again, look at how the test waits for the in-process Postgres.
 - A real feature description on the Features page at phone width. The test sheets' descriptions are placeholders, so long text and wide tables were not seen there. The page uses the same description display as every ability row.
 - Whether D&D Beyond fills in a required level on species traits that are gained later. Every trait on the test sheets has none. The app leaves out a trait whose required level is above the character's.
+
+## Milestone 4, Part A
+
+Found while Part A's plan (`2026-11-25-milestone-4-part-a-tags-and-order.md`) was being built and checked. Smallest first. None blocks merging.
+
+- Two reminder rows with the same name are both called "{name} (feature)". The Fighter fixture has two options named Intelligence that both have rows in play; ticking both into Combat gives two rows with one accessible name. The Features page tells them apart; a view's rows do not.
+- A reminder row's editor is titled "Edit {name}", the same as the editor of its own ability row of that name.
+- The copy of a feature that D&D Beyond hides (the second Rage) has no rows in play, so if the player restores it, it reads "Useful in Combat" beside the Rage that is "In play".
+- Weapon Mastery reads "Useful in Combat" on every class that has it. It is a reminder worth having for some players and noise for others.
+- With a chip on, "Edit list" shows the raised order, and moving a row then fixes that group as shown. The raised order becomes the player's arrangement for it. "Suggested order" undoes it.
+- When the last arranged group is given back to the suggested order, the order item is stored as an empty list, not as deleted.
+- A pasted import now converts the JSON and builds the sheet three times (the screen's check, the store's check, and the sheet itself). It was measured at under a millisecond a time.
+- "Check again" on the waiting screen says "Couldn't reach your account. Try again." when the session has ended for a player whose profile is already known. Signing out and in is what helps there, and only the screen for a profile that is not yet known says so.
+- The quiet first second of "Checking your account" is timed from when the screen appears, not from when the account changes.
+- The tags in the curated list are judgements, and nothing reports a wrong one. Whoever plays a class should read its entries.
+
+### Found by the task reviews and the whole-branch review
+
+- The tag judgements a player of each class should check: Paladin's Channel Divinity is tagged utility only; Weapon Mastery carries damage and control with no timing, so it never adds itself to a view; Monk's Heightened Focus carries three tags; Sorcerer's Subtle Spell is utility and social.
+- "Ally is hurt" also raises healing that only helps the player's own character, such as Second Wind and Wholeness of Body. The tags cannot say "self only". Retagging Second Wind as defence, so that "I'm in trouble" raises it instead, is the owner's call.
+- "Useful in Combat" cannot be dismissed. A player who adds a feature to a view and then takes it out sees the label and "Add to Combat" again, because taking it out stores nothing. Weapon Mastery, above, is one case of this.
+- In Explore the seven actions anyone can do score the same as the player's own utility rows; the player's rows stay ahead only because ties keep list order. An untagged ritual or long ability scores nothing and falls below Utilize.
+- The three chips do not shrink below their text. On a phone narrower than about 340 px (a 320 px iPhone SE of the first generation) the line could scroll sideways. 375 px was checked.
+- A row's name and its "Useful in" label are read as one word by a screen reader ("Danger SenseUseful in Combat"), as the "In play" label already was.
+- A stored "not shown" tick on a feature's reminder is dropped only when something else about the feature is saved. It is harmless: a feature is not shown unless ticked.
+- An item row listed among a class feature's rows in play, if it arrived with no tags, would take the feature's curated tags. Weapons arrive tagged by the import, so no sheet does this today.
+- The chip rule (which tags a chip raises, and "area only") is written twice in `score.ts`, once for the score and once for which chips are useful. A change to one must be made to the other.
+- `usefulIn` does not look at whether a feature is hidden, and its Combat rule ("any tag but utility and social") is written inline rather than named.
+- One test in `curated-features.test.ts` ("gives a timing only to a feature it tags") cannot fail for a tagged entry and its title reads backwards.
+- On the waiting screen, if the account answers but has no profile yet, "Check again" shows nothing. More generally, "Checking your account" never shows whether a retry reached the account.
+- Seen with the in-memory dev account, not investigated: after a reload (the dev account is empty again), a character left on the device from an earlier dev session and not edited since was gone from Home, while the one just edited stayed. It is not Part A's code.
+- `saveChips` writes the device item's data whole, and reading it keeps only the chips. Part B, which adds `cardFolded` to that item, must make the two writes keep each other's field (the plan's Part B outline says so).
+- `NO_RANKING` in `score.ts` is one shared object; nothing changes it today.
+- The README, the plan and spec sections 9.2 and 9.3 say both that a rest does not move a row and that a rest turns the chips off. The code follows 9.3: a rest moves rows only by turning the chips off. The spec's wording should say so when it is next edited.
+
+### For Part B's plan
+
+- A feature with no rows of its own, once the player adds it, becomes a row with no cost and the curated list's tags (Intimidating Presence as a debuff Bonus Action, for example). Part B's candidates would suggest it every turn. Part B's plan should decide whether a row with no cost and no roll can be a candidate.
