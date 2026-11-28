@@ -23,6 +23,8 @@ interface Props {
   onMove: (activeKey: string, overKey: string) => void;
   onEdit: (key: string) => void;
   onHide: (key: string) => void;
+  /** When given, the heading offers "Suggested order": the player arranged this section and can give it back. */
+  onSuggested?: () => void;
 }
 
 /** A dragged row moves up and down only. */
@@ -32,7 +34,7 @@ const vertical: Modifier = ({ transform }) => ({ ...transform, x: 0 });
  * One group of rows that can be put in order, by dragging a row's handle or with its buttons.
  * Each section is a drag area of its own, so a row cannot leave its section.
  */
-export function ArrangeSection({ title, items, onMove, onEdit, onHide }: Props) {
+export function ArrangeSection({ title, items, onMove, onEdit, onHide, onSuggested }: Props) {
   const sensors = useSensors(
     // A few pixels of movement before a drag starts, so a tap on the handle is not a drag.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -57,7 +59,19 @@ export function ArrangeSection({ title, items, onMove, onEdit, onHide }: Props) 
 
   return (
     <section aria-label={title} className="mt-4">
-      <h2 className="text-sm font-medium text-slate-700">{title}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium text-slate-700">{title}</h2>
+        {onSuggested ? (
+          <button
+            type="button"
+            aria-label={`Suggested order for ${title}`}
+            onClick={onSuggested}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-medium text-indigo-700"
+          >
+            Suggested order
+          </button>
+        ) : null}
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
