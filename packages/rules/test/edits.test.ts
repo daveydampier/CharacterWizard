@@ -351,7 +351,7 @@ describe('the editor\'s form', () => {
   it('describes an ability as it stands', () => {
     const sheet = sheetOf('danger');
     expect(editForm(sheet, named(sheet, 'Second Wind'))).toEqual({
-      timing: 'bonus', uses: { max: 3, reset: 'long' }, tags: [], roll: { kind: 'dice', dice: '1d10+9' },
+      timing: 'bonus', uses: { max: 3, reset: 'long' }, tags: ['healing'], roll: { kind: 'dice', dice: '1d10+9' },
       inCombat: true, inExplore: false, hidden: false,
     });
     expect(editForm(sheet, named(sheet, 'Dash')).uses).toBeNull();

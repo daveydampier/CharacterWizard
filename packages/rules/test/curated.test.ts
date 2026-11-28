@@ -209,11 +209,13 @@ describe('tags on a built sheet', () => {
 
   it('tags an ability again when the player changes its roll', () => {
     const base = sheetOf('danger');
-    const wind = base.abilities.find((a) => a.name === 'Second Wind');
-    if (!wind) throw new Error('no Second Wind');
+    // A row of a subclass the curated list does not have, so nothing has tagged it.
+    const magic = base.abilities.find((a) => a.name === 'War Magic');
+    if (!magic) throw new Error('no War Magic');
+    expect(magic).toMatchObject({ tags: [], tagSource: 'none' });
     const roll: Roll = { kind: 'damage', damage: [{ dice: '2d6', type: 'Fire' }] };
-    const edited = applyEdits(base, { ...emptyEdits(), abilities: { [wind.key]: { roll } } });
-    expect(edited.abilities.find((a) => a.key === wind.key)).toMatchObject({ tags: ['damage'], tagSource: 'roll' });
+    const edited = applyEdits(base, { ...emptyEdits(), abilities: { [magic.key]: { roll } } });
+    expect(edited.abilities.find((a) => a.key === magic.key)).toMatchObject({ tags: ['damage'], tagSource: 'roll' });
     const [twig] = sheetOf('franny').abilities.filter((a) => a.name === 'Twig Attack');
     const plain = applyEdits(sheetOf('franny'), { ...emptyEdits(), abilities: { [twig.key]: { roll: { kind: 'none' } } } });
     expect(plain.abilities.find((a) => a.key === twig.key)).toMatchObject({ tags: [], tagSource: 'none' });

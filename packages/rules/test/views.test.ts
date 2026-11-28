@@ -56,10 +56,12 @@ describe('exploreAbilities', () => {
 
   it('lists utility, social and movement abilities, rituals and long abilities', () => {
     expect(exploreAbilities(sheetOf('vlad')).map((a) => a.name)).toEqual([
-      'Charm Person', 'Misty Step', 'Phantasmal Force', 'Misty Step', 'Magical Cunning', ...ANYONE,
+      'Charm Person', 'Misty Step', 'Phantasmal Force', 'Misty Step', 'Magical Cunning',
+      'Pact of the Blade: Conjure', 'Pact of the Blade: Bond', ...ANYONE,
     ]);
     expect(exploreAbilities(sheetOf('minkis')).map((a) => a.name)).toEqual([
-      'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Mind Spike', 'Message', 'Mage Hand', ...ANYONE,
+      'Feather Fall', 'Find Familiar', 'Detect Magic', 'Identify', 'Mind Spike', 'Message', 'Mage Hand', 'Arcane Recovery',
+      ...ANYONE,
     ]);
   });
 

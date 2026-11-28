@@ -6,10 +6,14 @@ import type { View } from '../router';
 import { CharacterScreen } from '../screens/Character';
 import { useStore } from '../store';
 import { ability, seed } from '../test/helpers';
+import { exploreAbilities } from '@cw/rules';
 import { moved } from './EditList';
 
-/** The universal actions tagged utility, social or movement: Explore lists them on every character. */
-const ANYONE = ['Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize'];
+/**
+ * What Explore lists after the spells on the level 3 Warlock: two class actions the curated list
+ * tags utility, then the universal actions tagged utility, social or movement.
+ */
+const ANYONE = ['Pact of the Blade: Conjure', 'Pact of the Blade: Bond', 'Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize'];
 
 async function open(slug: Slug, view: View = 'combat') {
   const record = await seed(slug);
@@ -32,6 +36,9 @@ const played = (group: string) =>
   within(screen.getByRole('region', { name: group })).getAllByRole('article').map((a) => a.getAttribute('aria-label'));
 
 const state = () => useStore.getState();
+const sheetMissing = (): never => {
+  throw new Error('no character is open');
+};
 
 describe('moved', () => {
   it('puts the dragged key where the key it was dropped on is', () => {
@@ -147,7 +154,7 @@ describe('Edit list', () => {
     expect(played('Out of combat abilities')).toEqual([
       'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)', ...ANYONE,
     ]);
-    expect(state().edits.order.explore).toHaveLength(12);
+    expect(state().edits.order.explore).toHaveLength(14);
 
     show('combat');
     await screen.findByRole('region', { name: 'Action' });
@@ -259,7 +266,7 @@ describe('Edit list', () => {
 
   it('is reached from Explore even when no ability is listed there', async () => {
     await open('franny', 'explore');
-    for (const name of ['Beast Sense', 'Speak with Animals', ...ANYONE]) state().setEdit(ability(name).key, { inExplore: false });
+    for (const row of exploreAbilities(state().sheet ?? sheetMissing())) state().setEdit(row.key, { inExplore: false });
     await arrange();
     expect(screen.queryByRole('region')).toBeNull();
     await done();
