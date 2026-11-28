@@ -6,13 +6,28 @@ See also "Known gaps carried forward" in `2026-11-18-milestone-3-accounts-and-ov
 
 ## Settle in milestone 4 (suggestions)
 
-Found while the plan was being checked. All five are in milestone 4 Part A (spec sections 6 and 10.5, decided 2026-11-25).
+Found while the plan was being checked. All five were settled in milestone 4 Part A, Task 9 (spec sections 6 and 10.5), each with tests that fail without the fix. They are listed here as they were found.
 
 - On a full account, pasted JSON that is not a character at all gets the "ten characters" message, because the limit is checked before anything else.
 - The waiting screen says "Still waiting." both when the player is not approved and when the account could not be reached. It cannot tell which.
 - "Checking your account" shows briefly during an ordinary sign-in, between the session arriving and the profile arriving. It also shows when a session ended before any profile was learned, where "Try again" cannot help and "Sign out" is the way on.
 - "Remove access" on the Players screen does not ask first. Approving again undoes it.
 - A card under "Table" shows the owner's name and not the import date.
+
+## Milestone 4, Part A
+
+Found while Part A's plan (`2026-11-25-milestone-4-part-a-tags-and-order.md`) was being built and checked. Smallest first. None blocks merging.
+
+- Two reminder rows with the same name are both called "{name} (feature)". The Fighter fixture has two options named Intelligence that both have rows in play; ticking both into Combat gives two rows with one accessible name. The Features page tells them apart; a view's rows do not.
+- A reminder row's editor is titled "Edit {name}", the same as the editor of its own ability row of that name.
+- The copy of a feature that D&D Beyond hides (the second Rage) has no rows in play, so if the player restores it, it reads "Useful in Combat" beside the Rage that is "In play".
+- Weapon Mastery reads "Useful in Combat" on every class that has it. It is a reminder worth having for some players and noise for others.
+- With a chip on, "Edit list" shows the raised order, and moving a row then fixes that group as shown. The raised order becomes the player's arrangement for it. "Suggested order" undoes it.
+- When the last arranged group is given back to the suggested order, the order item is stored as an empty list, not as deleted.
+- A pasted import now converts the JSON and builds the sheet three times (the screen's check, the store's check, and the sheet itself). It was measured at under a millisecond a time.
+- "Check again" on the waiting screen says "Couldn't reach your account. Try again." when the session has ended for a player whose profile is already known. Signing out and in is what helps there, and only the screen for a profile that is not yet known says so.
+- The quiet first second of "Checking your account" is timed from when the screen appears, not from when the account changes.
+- The tags in the curated list are judgements, and nothing reports a wrong one. Whoever plays a class should read its entries.
 
 ## Found by the task reviews of Part A
 
@@ -206,6 +221,8 @@ Updated 2026-11-25. The owner ran Task 13 Step 9's five checks on real devices (
 - The automated walk-throughs ran in a desktop browser at 375 by 812 against the in-memory account, not on a phone.
 - Whether Discord sign-in returns to an app installed to an iPhone's home screen. Milestone 5 must check before install is offered.
 - Whether a successful fetch from the character service redirects. An unknown ID answers 403 directly; the import function now follows no redirects.
+- Anything in milestone 4 Part A on a real phone. Its walk-through ran in a desktop browser at 375 by 812 against the in-memory account, with taps made by script. The plan's "The owner's checks on a phone" lists what to look at.
+- The curated list's names for Druid, Monk, Paladin and Ranger, for every feature above the test sheets' levels, and for eleven of the twelve subclasses. Only Life Domain is on a test sheet. A name that does not match does no harm.
 - An offline start, end to end: sign in, wait more than an hour, turn on aeroplane mode, open the app. It should say the changes are waiting, not "Sign in again to sync", and sync by itself within about two minutes of the connection coming back, while the app is on screen (the auth library waits a minute after a renewal fails, then tries every 30 seconds). Tests cover the app's side; the auth library's side was read in its source, not run. Check it in Task 13.
 - What the screen shows between returning from Discord and the sign-in finishing. From the code, the sign-in screen shows again for a moment.
 - Dragging in "Edit list" on a real touch screen. It was checked with a mouse on the finished branch; the tests cover the keyboard and the up and down buttons.
