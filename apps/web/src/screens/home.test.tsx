@@ -45,6 +45,9 @@ async function asAdmin(server: MemoryServer, wrap: (remote: Remote) => Remote = 
 
 const tableSection = () => screen.getByRole('region', { name: 'Table' });
 
+/** What a card says of a character imported when `stored` says, in this machine's own date format. */
+const IMPORTED = `Imported ${new Date('2026-01-01T10:00:00.000Z').toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
+
 describe('Home: whose characters are listed', () => {
   it('lists only the signed-in player\'s own under "Your characters"', async () => {
     const storage = memoryStorage();
@@ -70,15 +73,15 @@ describe('Home: whose characters are listed', () => {
     expect(listProfiles).not.toHaveBeenCalled();
   });
 
-  it('shows a table admin another player\'s character under Table, with the owner\'s name', async () => {
+  it('shows a table admin another player\'s character under Table, with the owner\'s name and the import date', async () => {
     await asAdmin(await table());
     await state().saveImported(rawWithId('minkis', 2));
     renderAt({ name: 'home' });
     expect(within(tableSection()).getByRole('heading', { level: 2, name: 'Table' })).toBeInTheDocument();
     const theirs = within(tableSection()).getByRole('link', { name: /Vlad/ });
     expect(theirs).toHaveAttribute('href', '#/c/ddb-1-user-test/combat');
-    expect(await within(theirs).findByText('Warlock 3 · Tess')).toBeInTheDocument();
-    expect(theirs).not.toHaveTextContent('Imported');
+    expect(await within(theirs).findByText(`Warlock 3 · Tess · ${IMPORTED}`)).toBeInTheDocument();
+    expect(IMPORTED).toMatch(/^Imported .*2026/);
 
     // The admin's own character stays under "Your characters", with its import date.
     expect(within(tableSection()).queryByRole('link', { name: /Minkis/ })).toBeNull();
@@ -94,7 +97,7 @@ describe('Home: whose characters are listed', () => {
     await asAdmin(server);
     expect(state().characters.map((c) => c.name)).toEqual(['Vlad', 'Minkis']);
     renderAt({ name: 'home' });
-    await within(tableSection()).findByText('Wizard 3 · Otto');
+    await within(tableSection()).findByText(`Wizard 3 · Otto · ${IMPORTED}`);
     const names = within(tableSection()).getAllByRole('link').map((link) => link.firstElementChild?.textContent);
     expect(names).toEqual(['Minkis', 'Vlad']);
   });
@@ -102,13 +105,13 @@ describe('Home: whose characters are listed', () => {
   it.each<[string, () => Promise<never[]>]>([
     ['the players cannot be loaded', () => Promise.reject(new RemoteError('offline'))],
     ['the owner is not among the players', async () => []],
-  ])('leaves the owner\'s name out when %s', async (_name, answer) => {
+  ])('leaves the owner\'s name out, and still gives the import date, when %s', async (_name, answer) => {
     const listProfiles = vi.fn(answer);
     await asAdmin(await table(), (remote) => ({ ...remote, listProfiles }));
     renderAt({ name: 'home' });
     await waitFor(() => expect(listProfiles).toHaveBeenCalledTimes(1));
     const theirs = within(tableSection()).getByRole('link', { name: /Vlad/ });
-    expect(within(theirs).getByText('Warlock 3')).toBeInTheDocument();
+    expect(within(theirs).getByText(`Warlock 3 · ${IMPORTED}`)).toBeInTheDocument();
   });
 
   it('asks for the players once, however often the screen re-renders', async () => {
@@ -119,7 +122,7 @@ describe('Home: whose characters are listed', () => {
       return { ...remote, listProfiles };
     });
     renderAt({ name: 'home' });
-    await within(tableSection()).findByText('Warlock 3 · Tess');
+    await within(tableSection()).findByText(`Warlock 3 · Tess · ${IMPORTED}`);
     await state().saveImported(rawWithId('minkis', 2));
     expect(await screen.findByRole('link', { name: /Minkis/ })).toBeInTheDocument();
     expect(listProfiles).toHaveBeenCalledTimes(1);

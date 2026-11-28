@@ -106,12 +106,44 @@ describe('Players screen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('removes an approved player\'s access and loads the list again', async () => {
+  it('removes an approved player\'s access once the admin confirms, and loads the list again', async () => {
     const server = await playersAsAdmin();
+    const confirm = vi.fn((_message?: string) => true);
+    vi.stubGlobal('confirm', confirm);
     await userEvent.click(within(await approved()).getByRole('button', { name: 'Remove access for Tess' }));
+    expect(confirm.mock.calls).toEqual([["Remove Tess's access? They can't use the app until you approve them again."]]);
     expect(await within(await waiting()).findByRole('button', { name: 'Approve Tess' })).toBeInTheDocument();
     expect(within(await approved()).queryByRole('button')).toBeNull();
     expect(await approvedOnAccount(server, TEST_USER)).toBe(false);
+  });
+
+  it('asks before removing access, and does nothing when the admin cancels', async () => {
+    const setApproved = vi.fn<Remote['setApproved']>();
+    let listProfiles = vi.fn<Remote['listProfiles']>();
+    const server = await playersAsAdmin(table(), (remote) => {
+      listProfiles = vi.fn(() => remote.listProfiles());
+      return { ...remote, listProfiles, setApproved };
+    });
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal('confirm', confirm);
+    await userEvent.click(within(await approved()).getByRole('button', { name: 'Remove access for Tess' }));
+    expect(confirm.mock.calls).toEqual([["Remove Tess's access? They can't use the app until you approve them again."]]);
+    expect(setApproved).not.toHaveBeenCalled();
+    expect(listProfiles).toHaveBeenCalledTimes(1);
+    expect(within(await approved()).getByRole('button', { name: 'Remove access for Tess' })).toBeEnabled();
+    expect(within(await waiting()).queryByRole('button', { name: 'Approve Tess' })).toBeNull();
+    expect(await approvedOnAccount(server, TEST_USER)).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not ask before approving', async () => {
+    const server = await playersAsAdmin();
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal('confirm', confirm);
+    await userEvent.click(within(await waiting()).getByRole('button', { name: 'Approve Nell' }));
+    expect(await within(await approved()).findByRole('button', { name: 'Remove access for Nell' })).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await approvedOnAccount(server, NEW)).toBe(true);
   });
 
   it('says so when the players cannot be loaded, and loads them on "Try again"', async () => {

@@ -75,8 +75,12 @@ export interface AppStore {
    * and `discard` is not true, it does nothing and resolves false.
    */
   signOut(discard?: boolean): Promise<boolean>;
-  /** Asks the account for this user's profile, then syncs. */
-  syncNow(): Promise<void>;
+  /**
+   * Asks the account for this user's profile, then syncs. Resolves true when the account said who
+   * the player is in a round that started after this call, approved or not; false when it could
+   * not be reached, the session has ended or nobody is signed in.
+   */
+  syncNow(): Promise<boolean>;
   listProfiles(): Promise<Profile[]>;
   setApproved(userId: string, approved: boolean): Promise<void>;
   /** Fetches a character from D&D Beyond through the account. Never rejects. */
@@ -86,7 +90,7 @@ export interface AppStore {
   /**
    * Adds a character, or replaces the signed-in player's copy of the same D&D Beyond character.
    * `replaceId` re-imports that character in place, whoever owns it. Null if `raw` is not a
-   * character, nobody is signed in, or the player already has ten.
+   * character (see `isCharacter`), nobody is signed in, or the player already has ten.
    */
   saveImported(raw: unknown, replaceId?: string): Promise<StoredCharacter | null>;
   remove(id: string): Promise<void>;
@@ -125,6 +129,10 @@ let scheduler: Scheduler | null = null;
 let localChanges = 0;
 /** Counts local changes to edits, so a read of them can tell that one happened while it was running. */
 let localEdits = 0;
+/** Counts the rounds with the account that have started. */
+let roundsStarted = 0;
+/** The latest round in which the account said who the player is. Zero when none has. */
+let roundAnswered = 0;
 
 /** One sheet per character: a re-import replaces it and a delete drops it. */
 const sheetCache = new Map<string, { importedAt: string; sheet: Sheet }>();
@@ -140,6 +148,21 @@ export function sheetFor(character: StoredCharacter): Sheet {
 
 /** How many sheets are cached. For tests. */
 export const cachedSheetCount = (): number => sheetCache.size;
+
+/**
+ * True when `raw` is a D&D Beyond character: it converts to something with a name or a class, and
+ * a sheet can be built from it. Never throws, whatever it is given, and stores nothing.
+ */
+export function isCharacter(raw: unknown): boolean {
+  try {
+    const converted = convertCharacter(raw);
+    if (converted.name === '' && converted.classes.length === 0) return false;
+    buildSheet(converted);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const playItem = (state: PlayState): PlayItem => ({ spent: state.spent, concentrationKey: state.concentrationKey });
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -429,8 +452,11 @@ export const useStore = create<AppStore>()((set, get) => {
   const runSync = async (): Promise<void> => {
     const session = get().session;
     if (!session || !remote) return;
+    roundsStarted += 1;
+    const round = roundsStarted;
     try {
       const profile = await remote.profile();
+      roundAnswered = round;
       const before = session.profile;
       if (!same(profile, before)) {
         // What this user may see has changed: fetch from the beginning.
@@ -560,7 +586,11 @@ export const useStore = create<AppStore>()((set, get) => {
     },
 
     async syncNow() {
+      // A round that is already running may have asked the account before this call. The scheduler
+      // runs one more after it, and only a round that started after this call counts.
+      const before = roundsStarted;
       await scheduler?.now();
+      return roundAnswered > before;
     },
 
     async listProfiles() {
@@ -585,9 +615,8 @@ export const useStore = create<AppStore>()((set, get) => {
 
     async saveImported(raw, replaceId) {
       const { session, characters } = get();
-      if (!session) return null;
+      if (!session || !isCharacter(raw)) return null;
       const converted = convertCharacter(raw);
-      if (converted.name === '' && converted.classes.length === 0) return null;
       const ddbId = String(converted.id);
       // An ID of 0 means the JSON had none, so it can never match a stored character.
       const id = replaceId ?? (ddbId === '0' ? newId() : characterId(ddbId, session.userId));

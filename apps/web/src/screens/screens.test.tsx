@@ -237,6 +237,22 @@ describe('Import screen', () => {
     expect(useStore.getState().characters).toEqual([]);
   });
 
+  it('checks that pasted JSON is a character before it tries to save it', async () => {
+    await emptyApp();
+    const original = useStore.getState().saveImported;
+    const saveImported = vi.fn(original);
+    useStore.setState({ saveImported });
+    try {
+      renderAt({ name: 'import' });
+      fireEvent.change(screen.getByLabelText('Character JSON'), { target: { value: 'null' } });
+      await userEvent.click(screen.getByRole('button', { name: 'Use this JSON' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like a D&D Beyond character.");
+      expect(saveImported).not.toHaveBeenCalled();
+    } finally {
+      useStore.setState({ saveImported: original });
+    }
+  });
+
   it('asks the account, which can refuse before the import service is called', async () => {
     const importer = vi.fn(async (_ddbId: string): Promise<ImportResult> => ({ status: 'ok', raw: loadRaw('vlad') }));
     const server = testServer({ importer });
@@ -349,6 +365,26 @@ describe('Import screen', () => {
       const file = new File([JSON.stringify(rawWithId('sid', 98))], 'sid.json', { type: 'application/json' });
       await userEvent.upload(screen.getByLabelText('Or choose a JSON file'), file);
       expect(await screen.findByRole('alert')).toHaveTextContent(LIMIT);
+      expect(useStore.getState().characters).toHaveLength(CHARACTER_LIMIT);
+    });
+
+    it('says pasted JSON that is not a character is not one, and nothing about the limit', async () => {
+      await fullApp();
+      renderAt({ name: 'import' });
+      fireEvent.change(screen.getByLabelText('Character JSON'), { target: { value: '{"hello":"world"}' } });
+      await userEvent.click(screen.getByRole('button', { name: 'Use this JSON' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like a D&D Beyond character.");
+      expect(screen.getByRole('alert')).not.toHaveTextContent(LIMIT);
+      expect(useStore.getState().characters).toHaveLength(CHARACTER_LIMIT);
+    });
+
+    it('says the same for a chosen file that is not a character', async () => {
+      await fullApp();
+      renderAt({ name: 'import' });
+      const file = new File(['[1, 2, 3]'], 'list.json', { type: 'application/json' });
+      await userEvent.upload(screen.getByLabelText('Or choose a JSON file'), file);
+      expect(await screen.findByRole('alert')).toHaveTextContent("That doesn't look like a D&D Beyond character.");
+      expect(screen.getByRole('alert')).not.toHaveTextContent(LIMIT);
       expect(useStore.getState().characters).toHaveLength(CHARACTER_LIMIT);
     });
 

@@ -18,9 +18,12 @@ const importedOn = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' });
 };
 
+/** When a character was imported, as its card says it. */
+const imported = (character: StoredCharacter): string => `Imported ${importedOn(character.importedAt)}`;
+
 const byName = (a: StoredCharacter, b: StoredCharacter): number => a.name.localeCompare(b.name);
 
-/** One character. `detail` follows its class and level: when it was imported, or whose it is. */
+/** One character. `detail` follows its class and level: when it was imported and, under "Table", whose it is. */
 function CharacterCard({ character, detail }: { character: StoredCharacter; detail: string }) {
   const importCharacter = useStore((s) => s.importCharacter);
   const saveImported = useStore((s) => s.saveImported);
@@ -151,7 +154,7 @@ export function HomeScreen() {
       ) : (
         <ul className="mt-4 space-y-3">
           {own.map((character) => (
-            <CharacterCard key={character.id} character={character} detail={`Imported ${importedOn(character.importedAt)}`} />
+            <CharacterCard key={character.id} character={character} detail={imported(character)} />
           ))}
         </ul>
       )}
@@ -165,9 +168,12 @@ export function HomeScreen() {
         <section aria-label="Table" className="mt-8">
           <h2 className="font-medium">Table</h2>
           <ul className="mt-3 space-y-3">
-            {table.map((character) => (
-              <CharacterCard key={character.id} character={character} detail={names.get(character.ownerId ?? '') ?? ''} />
-            ))}
+            {table.map((character) => {
+              // The owner's name is left out until, or unless, the players have loaded.
+              const owner = names.get(character.ownerId ?? '');
+              const detail = owner ? `${owner} · ${imported(character)}` : imported(character);
+              return <CharacterCard key={character.id} character={character} detail={detail} />;
+            })}
           </ul>
         </section>
       )}

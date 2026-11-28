@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadRaw } from '../../../../test-utils/fixtures';
 import { memoryServer, type MemoryServer } from '../remote/memory';
 import { RemoteError, type Remote } from '../remote/types';
@@ -176,12 +176,48 @@ describe('Waiting screen', () => {
     expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
   });
 
-  it('says the same when the account cannot be reached, since it cannot tell which it is', async () => {
+  it('says so when the account cannot be reached, and not that it is still waiting', async () => {
     const server = await waitingApp();
     renderAt({ name: 'home' });
     server.offline = true;
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Still waiting.');
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Couldn't reach your account\. Try again\.$/);
+    expect(screen.queryByText('Still waiting.')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Waiting for your DM to approve you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
+
+    server.offline = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Still waiting\.$/));
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('does not take the answer to an earlier check for the answer to this one', async () => {
+    const server = tableWithNewPlayer();
+    const inner = server.remote({ userId: NEW });
+    let hold = false;
+    let release: () => void = () => undefined;
+    await state().init(memoryStorage(), {
+      ...inner,
+      async profile() {
+        const profile = await inner.profile();
+        if (hold) await new Promise<void>((resolve) => { release = resolve; });
+        return profile;
+      },
+    });
+    renderAt({ name: 'home' });
+    // A sync of the app's own is running: the account has answered it, and the answer is on its way.
+    hold = true;
+    const earlier = state().syncNow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The connection goes, and then the player taps.
+    hold = false;
+    server.offline = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeDisabled();
+    release();
+    expect(await screen.findByRole('status')).toHaveTextContent("Couldn't reach your account. Try again.");
+    expect(await earlier).toBe(true);
   });
 
   it('asks before signing out when this device holds a character the account has never been sent', async () => {
@@ -229,9 +265,93 @@ describe('Waiting screen before the account has answered', () => {
     return { server, storage };
   }
 
+  /** Shows the app and lets the first second pass, in which this screen shows nothing. */
+  function renderAfterASecond(): void {
+    vi.useFakeTimers();
+    try {
+      renderAt({ name: 'home' });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows nothing for the first second, then says it is checking', async () => {
+    await uncheckedApp();
+    vi.useFakeTimers();
+    renderAt({ name: 'home' });
+    expect(screen.getByRole('main')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(screen.getByRole('main')).toBeEmptyDOMElement();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Checking your account' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try again', 'Sign out']);
+  });
+
+  it('never says it is checking when the account answers within the second, as in an ordinary sign-in', async () => {
+    const { server } = await uncheckedApp();
+    vi.useFakeTimers();
+    renderAt({ name: 'home' });
+    expect(screen.getByRole('main')).toBeEmptyDOMElement();
+    server.offline = false;
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      await state().syncNow();
+    });
+    expect(screen.getByRole('heading', { name: 'Your characters' })).toBeInTheDocument();
+    // The screen has gone, and its timer with it.
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.queryByText('Checking your account')).toBeNull();
+  });
+
+  it('goes straight to waiting for approval when the account answers "not approved" within the second', async () => {
+    const { server } = await uncheckedApp();
+    server.addUser(NEW, 'Nell');
+    vi.useFakeTimers();
+    renderAt({ name: 'home' });
+    server.offline = false;
+    await act(async () => {
+      await state().syncNow();
+    });
+    expect(screen.getByRole('heading', { name: 'Waiting for your DM to approve you' })).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByRole('heading', { name: 'Waiting for your DM to approve you' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking your account')).toBeNull();
+  });
+
+  it('stops its timer when it goes away', async () => {
+    await uncheckedApp();
+    vi.useFakeTimers();
+    const view = renderAt({ name: 'home' });
+    // Whatever showing the app set going for "now" runs first, which leaves the screen's own timer.
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('says it is checking and that it needs a connection', async () => {
     await uncheckedApp();
-    renderAt({ name: 'home' });
+    renderAfterASecond();
     expect(screen.getByRole('heading', { level: 1, name: 'Checking your account' })).toBeInTheDocument();
     expect(screen.getByText('This needs a connection.')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try again', 'Sign out']);
@@ -240,7 +360,7 @@ describe('Waiting screen before the account has answered', () => {
 
   it('stays there when trying again still gets no answer', async () => {
     await uncheckedApp();
-    renderAt({ name: 'home' });
+    renderAfterASecond();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled());
     expect(screen.getByRole('heading', { name: 'Checking your account' })).toBeInTheDocument();
@@ -249,7 +369,7 @@ describe('Waiting screen before the account has answered', () => {
 
   it('shows the characters when trying again reaches the account', async () => {
     const { server } = await uncheckedApp();
-    renderAt({ name: 'home' });
+    renderAfterASecond();
     server.offline = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'Your characters' })).toBeInTheDocument();
@@ -257,10 +377,92 @@ describe('Waiting screen before the account has answered', () => {
 
   it('goes back to sign-in when the player signs out', async () => {
     const { storage } = await uncheckedApp();
-    renderAt({ name: 'home' });
+    renderAfterASecond();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Character Wizard' })).toBeInTheDocument();
     expect(state().session).toBeNull();
     expect(await storage.getMeta('session')).toBeNull();
+  });
+});
+
+describe('Waiting screen when the session ended before the account said who the player is', () => {
+  const ENDED = 'Your sign-in ended before your account could be checked. Sign out, then sign in again.';
+
+  /** A device that remembers who signed in, never learned their profile, and whose session has ended. */
+  async function endedApp(storage: AppStorage = memoryStorage()): Promise<AppStorage> {
+    await storage.setMeta('session', { userId: NEW, profile: null });
+    await state().init(storage, tableWithNewPlayer().remote());
+    return storage;
+  }
+
+  it('says to sign in again at once, with "Sign out" as the only button', async () => {
+    await endedApp();
+    expect(state()).toMatchObject({ session: { userId: NEW, profile: null }, syncState: 'signin' });
+    renderAt({ name: 'home' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in again' })).toBeInTheDocument();
+    expect(screen.getByText(ENDED)).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Sign out']);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toHaveClass('min-h-11', 'bg-slate-900', 'text-white');
+    expect(screen.queryByText('Checking your account')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('turns to it when trying again finds that the session has ended', async () => {
+    const server = tableWithNewPlayer();
+    server.offline = true;
+    const storage = memoryStorage();
+    await storage.setMeta('session', { userId: NEW, profile: null });
+    const inner = server.remote({ userId: NEW });
+    let ended = false;
+    await state().init(storage, {
+      ...inner,
+      profile: () => (ended ? Promise.reject(new RemoteError('unauthorized')) : inner.profile()),
+    });
+    vi.useFakeTimers();
+    try {
+      renderAt({ name: 'home' });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByRole('heading', { name: 'Checking your account' })).toBeInTheDocument();
+    ended = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in again' })).toBeInTheDocument();
+    expect(screen.getByText(ENDED)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('goes back to sign-in when the player signs out', async () => {
+    const storage = await endedApp();
+    renderAt({ name: 'home' });
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Character Wizard' })).toBeInTheDocument();
+    expect(signInButton()).toBeInTheDocument();
+    expect(state().session).toBeNull();
+    expect(await storage.getMeta('session')).toBeNull();
+  });
+
+  it('still asks before signing out when this device holds a change the account has never been sent', async () => {
+    const storage = memoryStorage();
+    await storage.putCharacter({
+      id: 'local-1', ownerId: null, ddbId: '1', name: 'Vlad', rawJson: loadRaw('vlad'),
+      importedAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T10:00:00.000Z', deleted: false, dirty: true,
+    });
+    await endedApp(storage);
+    renderAt({ name: 'home' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith("Some changes haven't synced yet. Sign out and discard them?"));
+    expect(state().session?.userId).toBe(NEW);
+    expect(screen.getByRole('heading', { name: 'Sign in again' })).toBeInTheDocument();
+    expect(await storage.listCharacters()).toHaveLength(1);
+    confirm.mockReturnValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Character Wizard' })).toBeInTheDocument();
+    expect(await storage.listCharacters()).toEqual([]);
+    confirm.mockRestore();
   });
 });

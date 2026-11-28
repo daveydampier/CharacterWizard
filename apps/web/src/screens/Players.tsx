@@ -54,6 +54,12 @@ export function PlayersScreen() {
     setBusy(false);
   }
 
+  /** Removing access shuts the player out of the app at once, so it asks first. Approving does not. */
+  function confirmRemove(profile: Profile): void {
+    const question = `Remove ${profile.displayName}'s access? They can't use the app until you approve them again.`;
+    if (window.confirm(question)) void change(profile.id, false);
+  }
+
   if (!isTableAdmin) {
     return (
       <main className="mx-auto max-w-md p-4">
@@ -122,7 +128,7 @@ export function PlayersScreen() {
                     <button
                       type="button"
                       aria-label={`Remove access for ${profile.displayName}`}
-                      onClick={() => void change(profile.id, false)}
+                      onClick={() => confirmRemove(profile)}
                       disabled={busy}
                       className={ROW_BUTTON}
                     >

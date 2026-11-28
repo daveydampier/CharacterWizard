@@ -2,7 +2,7 @@ import { parseCharacterId } from '@cw/ddb-import';
 import { useState, type FormEvent } from 'react';
 import { IMPORT_MESSAGES, LIMIT_MESSAGE, PRIVACY_HINT } from '../import/client';
 import { navigate, routeHref } from '../router';
-import { useStore } from '../store';
+import { isCharacter, useStore } from '../store';
 import { characterId } from '../sync/engine';
 
 const NOT_A_CHARACTER = "That doesn't look like a D&D Beyond character.";
@@ -28,14 +28,16 @@ export function ImportScreen() {
 
   /** Stores the raw JSON and opens the character, or says why it could not. */
   async function store(raw: unknown): Promise<void> {
+    // Checked first, so that a full account is not told about its limit for something that is no character.
+    if (!isCharacter(raw)) return fail(NOT_A_CHARACTER);
     let record;
     try {
       record = await saveImported(raw);
     } catch {
       return fail(SAVE_FAILED);
     }
-    // Nothing was stored: the account is full, or this is not a character.
-    if (!record) return fail(canAddCharacter() ? NOT_A_CHARACTER : LIMIT_MESSAGE);
+    // It is a character, so nothing was stored because the account is full.
+    if (!record) return fail(LIMIT_MESSAGE);
     navigate({ name: 'character', id: record.id, view: 'combat' });
   }
 
