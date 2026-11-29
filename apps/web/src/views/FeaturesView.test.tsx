@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { combatGroups, combatRows, exploreAbilities } from '@cw/rules';
 import { describe, expect, it } from 'vitest';
 import type { Slug } from '../../../../test-utils/fixtures';
 import { CharacterScreen } from '../screens/Character';
@@ -132,6 +133,179 @@ describe('Features view', () => {
     });
     expect(screen.getByText('This sheet lists no features.')).toBeInTheDocument();
     expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('a feature that would help in a view', () => {
+  const state = () => useStore.getState();
+  const sheet = () => {
+    const now = state().sheet;
+    if (!now) throw new Error('no character is open');
+    return now;
+  };
+  /** The key of the feature with this name that the page lists. */
+  const key = (name: string): string => {
+    const found = sheet().featureSource.list.find((f) => f.name === name && !f.hiddenOnSheet);
+    if (!found) throw new Error(`no feature ${name}`);
+    return found.key;
+  };
+  const names = (list: { name: string }[]): string[] => list.map((a) => a.name);
+  /** What a row's "Useful in" label says; null when it has none. */
+  const useful = (article: HTMLElement): string | null => within(article).queryByText(/^Useful in /)?.textContent ?? null;
+  const adds = (article: HTMLElement): (string | null)[] =>
+    within(article).queryAllByRole('button', { name: /^Add / }).map((b) => b.getAttribute('aria-label'));
+  /** Opens a feature's row, so that its buttons are there. */
+  const openRow = (article: HTMLElement) => userEvent.click(within(article).getAllByRole('button')[0]);
+
+  it('says where a feature with tags and no row in play would help', async () => {
+    await openFeatures('franny');
+    expect(useful(row('Barbarian 3', 'Danger Sense'))).toBe('Useful in Combat');
+    expect(useful(row('Barbarian 3', 'Reckless Attack'))).toBe('Useful in Combat');
+    expect(useful(row('Barbarian 3', 'Primal Knowledge'))).toBe('Useful in Explore');
+    expect(useful(row('Barbarian 3', 'Unarmored Defense'))).toBeNull();
+    // The label sits beside the name, on the button that opens the row.
+    expect(within(row('Barbarian 3', 'Danger Sense')).getAllByRole('button')[0]).toHaveTextContent('Danger SenseUseful in Combat');
+  });
+
+  it('does not label a feature that has rows in play, and never gives a row both labels', async () => {
+    await openFeatures('franny');
+    const rage = row('Barbarian 3', 'Rage (Barbarian, level 1)');
+    expect(within(rage).getByText('In play')).toBeInTheDocument();
+    expect(useful(rage)).toBeNull();
+    for (const article of screen.getAllByRole('article')) {
+      expect(within(article).queryByText('In play') !== null && useful(article) !== null).toBe(false);
+    }
+  });
+
+  it('labels a feature the player tagged, for both views when both hold', async () => {
+    await openFeatures('vlad');
+    expect(useful(row('Feats', 'Alert'))).toBeNull();
+    act(() => state().setEdit(key('Alert'), { tags: ['movement'] }));
+    expect(useful(row('Feats', 'Alert'))).toBe('Useful in Combat and Explore');
+    act(() => state().setEdit(key('Alert'), { tags: ['social'] }));
+    expect(useful(row('Feats', 'Alert'))).toBe('Useful in Explore');
+    act(() => state().setEdit(key('Alert'), { tags: [] }));
+    expect(useful(row('Feats', 'Alert'))).toBeNull();
+  });
+
+  it('offers to add the opened feature to the view it would help in, beside Edit, and adds nothing by itself', async () => {
+    await openFeatures('franny');
+    expect(screen.queryByRole('button', { name: /^Add / })).toBeNull();
+    const danger = row('Barbarian 3', 'Danger Sense');
+    await openRow(danger);
+    const add = within(danger).getByRole('button', { name: 'Add Danger Sense to Combat' });
+    expect(add).toHaveTextContent(/^Add to Combat$/);
+    expect(adds(danger)).toEqual(['Add Danger Sense to Combat']);
+    expect(within(danger).queryByRole('button', { name: 'Add Danger Sense to Explore' })).toBeNull();
+    expect(within(danger).getByRole('button', { name: 'Edit Danger Sense' })).toBeInTheDocument();
+
+    const knowledge = row('Barbarian 3', 'Primal Knowledge');
+    await openRow(knowledge);
+    expect(adds(knowledge)).toEqual(['Add Primal Knowledge to Explore']);
+    expect(within(knowledge).getByRole('button', { name: 'Add Primal Knowledge to Explore' })).toHaveTextContent(/^Add to Explore$/);
+
+    const plain = row('Barbarian 3', 'Unarmored Defense');
+    await openRow(plain);
+    expect(adds(plain)).toEqual([]);
+    const rage = row('Barbarian 3', 'Rage (Barbarian, level 1)');
+    await openRow(rage);
+    expect(adds(rage)).toEqual([]);
+    // Nothing is in a view until the player taps.
+    expect(state().edits.abilities).toEqual({});
+    expect(names(combatGroups(sheet()).passive)).toEqual([]);
+  });
+
+  it('adds the feature to Combat with one tap: the tick is stored and nothing else, and the label and the button go', async () => {
+    const record = await seed('franny');
+    const view = render(<CharacterScreen id={record.id} view="features" />);
+    await screen.findByRole('heading', { name: record.name });
+    const danger = row('Barbarian 3', 'Danger Sense');
+    await openRow(danger);
+    await userEvent.click(within(danger).getByRole('button', { name: 'Add Danger Sense to Combat' }));
+    expect(state().edits.abilities).toEqual({ [key('Danger Sense')]: { inCombat: true } });
+    expect(useful(danger)).toBeNull();
+    expect(adds(danger)).toEqual([]);
+    expect(within(danger).getByRole('button', { name: 'Edit Danger Sense' })).toBeInTheDocument();
+    expect(names(combatGroups(sheet()).passive)).toEqual(['Danger Sense']);
+
+    view.rerender(<CharacterScreen id={record.id} view="combat" />);
+    await userEvent.click(await screen.findByText('Always on (1)'));
+    const article = screen.getByRole('article', { name: 'Danger Sense' });
+    expect(article).toHaveTextContent('defence');
+    expect(article).not.toHaveTextContent('edited');
+    expect(within(article).queryByRole('button', { name: 'Use Danger Sense' })).toBeNull();
+  });
+
+  it('puts a feature the curated list gives a timing in the group for that timing', async () => {
+    const record = await seed('franny');
+    const view = render(<CharacterScreen id={record.id} view="features" />);
+    await screen.findByRole('heading', { name: record.name });
+    const reckless = row('Barbarian 3', 'Reckless Attack');
+    await openRow(reckless);
+    await userEvent.click(within(reckless).getByRole('button', { name: 'Add Reckless Attack to Combat' }));
+    expect(state().edits.abilities).toEqual({ [key('Reckless Attack')]: { inCombat: true } });
+    expect(names(combatGroups(sheet()).free)).toEqual(['Reckless Attack']);
+    expect(names(combatGroups(sheet()).passive)).toEqual([]);
+    view.rerender(<CharacterScreen id={record.id} view="combat" />);
+    await userEvent.click(await screen.findByText('No action needed (1)'));
+    expect(screen.getByRole('article', { name: 'Reckless Attack' })).toBeInTheDocument();
+  });
+
+  it('adds a feature to Explore with one tap', async () => {
+    await openFeatures('franny');
+    const knowledge = row('Barbarian 3', 'Primal Knowledge');
+    await openRow(knowledge);
+    await userEvent.click(within(knowledge).getByRole('button', { name: 'Add Primal Knowledge to Explore' }));
+    expect(state().edits.abilities).toEqual({ [key('Primal Knowledge')]: { inExplore: true } });
+    expect(useful(knowledge)).toBeNull();
+    expect(adds(knowledge)).toEqual([]);
+    expect(names(exploreAbilities(sheet()))).toContain('Primal Knowledge');
+    expect(names(combatRows(combatGroups(sheet())))).not.toContain('Primal Knowledge');
+  });
+
+  it('keeps an edit the feature already had when a view is added', async () => {
+    await openFeatures('vlad');
+    act(() => state().setEdit(key('Alert'), { tags: ['movement'] }));
+    const alert = row('Feats', 'Alert');
+    await openRow(alert);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Add Alert to Explore' }));
+    expect(state().edits.abilities).toEqual({ [key('Alert')]: { tags: ['movement'], inExplore: true } });
+  });
+
+  it('leaves the other view on offer when one of two is added', async () => {
+    await openFeatures('vlad');
+    act(() => state().setEdit(key('Alert'), { tags: ['movement'] }));
+    const alert = row('Feats', 'Alert');
+    await openRow(alert);
+    expect(adds(alert)).toEqual(['Add Alert to Combat', 'Add Alert to Explore']);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Add Alert to Combat' }));
+    expect(useful(alert)).toBe('Useful in Explore');
+    expect(adds(alert)).toEqual(['Add Alert to Explore']);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Add Alert to Explore' }));
+    expect(useful(alert)).toBeNull();
+    expect(adds(alert)).toEqual([]);
+    expect(state().edits.abilities).toEqual({ [key('Alert')]: { tags: ['movement'], inCombat: true, inExplore: true } });
+  });
+
+  it('names the button by what tells two features with one name apart', async () => {
+    await openFeatures('franny');
+    const mastery = row('Barbarian 3', 'Weapon Mastery (Barbarian, level 1)');
+    expect(useful(mastery)).toBe('Useful in Combat');
+    await openRow(mastery);
+    expect(adds(mastery)).toEqual(['Add Weapon Mastery (Barbarian, level 1) to Combat']);
+    expect(within(mastery).getByRole('button', { name: 'Edit Weapon Mastery (Barbarian, level 1)' })).toBeInTheDocument();
+  });
+
+  it('labels an option and adds it the same way', async () => {
+    await openFeatures('vlad');
+    const name = 'Increase three scores (+1 / +1 / +1)';
+    act(() => state().setEdit(key(name), { tags: ['utility'] }));
+    const option = row('Feats', name);
+    expect(useful(option)).toBe('Useful in Explore');
+    await openRow(option);
+    await userEvent.click(within(option).getByRole('button', { name: `Add ${name} to Explore` }));
+    expect(state().edits.abilities).toEqual({ [key(name)]: { tags: ['utility'], inExplore: true } });
+    expect(useful(option)).toBeNull();
   });
 });
 

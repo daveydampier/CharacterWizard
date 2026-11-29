@@ -447,12 +447,13 @@ describe('AbilityEditor', () => {
 
   it('edits a universal action, which stays under "Anyone can do this"', async () => {
     await open('vlad');
-    const dialog = await edit('Dash');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Movement' }));
+    // Ready is one of the two universal actions that start with no tags.
+    const dialog = await edit('Ready');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Defence' }));
     await save();
-    expect(ability('Dash').tags).toEqual(['movement']);
-    expect(row('Dash')).toHaveTextContent('edited');
-    expect(row('Dash').closest('details')).toHaveTextContent('Anyone can do this');
+    expect(ability('Ready').tags).toEqual(['defence']);
+    expect(row('Ready')).toHaveTextContent('edited');
+    expect(row('Ready').closest('details')).toHaveTextContent('Anyone can do this');
   });
 
   it('takes a universal action out of Combat when Combat is unticked', async () => {
@@ -482,10 +483,11 @@ describe('AbilityEditor', () => {
     replaceBase((base) => ({ ...base, resources: base.resources.map((r) => (r.key === key ? { ...r, max: 100 } : r)) }));
     const dialog = await edit('Second Wind');
     expect(within(dialog).getByLabelText('Maximum uses')).toHaveValue(100);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Healing' }));
+    // Second Wind comes tagged healing, from the curated list.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Defence' }));
     await save();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(edits()).toEqual({ [key]: { tags: ['healing'] } });
+    expect(edits()).toEqual({ [key]: { tags: ['healing', 'defence'] } });
   });
 
   it('records only what the player changed when the ability changes underneath the open editor', async () => {
@@ -498,10 +500,10 @@ describe('AbilityEditor', () => {
       resources: base.resources.map((r) => (r.key === key ? { ...r, max: 4 } : r)),
       abilities: base.abilities.map((a) => (a.key === key ? { ...a, timing: 'action', roll: { kind: 'dice', dice: '1d10+12' } } : a)),
     }));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Healing' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Defence' }));
     await save();
-    expect(edits()).toEqual({ [key]: { tags: ['healing'] } });
-    expect(ability('Second Wind')).toMatchObject({ timing: 'action', roll: { kind: 'dice', dice: '1d10+12' }, tags: ['healing'] });
+    expect(edits()).toEqual({ [key]: { tags: ['healing', 'defence'] } });
+    expect(ability('Second Wind')).toMatchObject({ timing: 'action', roll: { kind: 'dice', dice: '1d10+12' }, tags: ['healing', 'defence'] });
   });
 
   it('records only the timing when only the timing changes, and the Combat box follows it', async () => {

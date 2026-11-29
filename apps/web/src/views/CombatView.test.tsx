@@ -23,7 +23,7 @@ describe('Combat view', () => {
     await openCombat('vlad');
     const names = (group: string) =>
       within(screen.getByRole('region', { name: group })).getAllByRole('article').map((a) => a.getAttribute('aria-label'));
-    expect(names('Action').slice(0, 4)).toEqual(['Wurms Claw - Sword', 'Wurms Claw - Axe', 'Wurms Claw - Hammer', 'Unarmed Strike']);
+    expect(names('Action').slice(0, 4)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword', 'Wurms Claw - Axe', 'Wurms Claw - Hammer']);
     expect(names('Bonus Action')).toEqual([
       'Hex', 'Misty Step (pact slot)', 'Misty Step (free cast)', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond',
     ]);
@@ -190,5 +190,100 @@ describe('Combat view', () => {
     expect(screen.getByRole('group', { name: 'Pact slots: 1 of 2 left' })).toBeInTheDocument();
     expect(pill('Bonus Action')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Concentrating on Hex')).toBeInTheDocument();
+  });
+});
+
+describe('the situation chips in Combat', () => {
+  const line = () => screen.getByRole('group', { name: 'Situation' });
+  const chips = () => within(line()).getAllByRole('button');
+  const chip = (name: string) => within(line()).getByRole('button', { name });
+  const names = (group: string) =>
+    within(screen.getByRole('region', { name: group })).getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+  const arranged = (section: string) =>
+    within(screen.getByRole('region', { name: section })).getAllByRole('listitem').map((li) => li.getAttribute('aria-label'));
+
+  it('shows all three on a character with something for each to raise, and none is on', async () => {
+    await openCombat('maya');
+    expect(chips().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['Ally is hurt', 'false'], ["I'm in trouble", 'false'], ['Lots of enemies', 'false'],
+    ]);
+    expect(names('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+  });
+
+  it('raises what a chip is for at once, and puts the order back when the chip is tapped off', async () => {
+    await openCombat('maya');
+    await userEvent.click(chip('Ally is hurt'));
+    expect(chip('Ally is hurt')).toHaveAttribute('aria-pressed', 'true');
+    expect(chip("I'm in trouble")).toHaveAttribute('aria-pressed', 'false');
+    expect(names('Bonus Action')).toEqual(['Healing Word', 'Shield of Faith']);
+    expect(useStore.getState().chips).toEqual(['ally-hurt']);
+
+    await userEvent.click(chip('Ally is hurt'));
+    expect(chip('Ally is hurt')).toHaveAttribute('aria-pressed', 'false');
+    expect(names('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+    expect(useStore.getState().chips).toEqual([]);
+  });
+
+  it('shows only the chips that have something in Combat to raise', async () => {
+    await openCombat('franny');
+    expect(chips().map((b) => b.textContent)).toEqual(["I'm in trouble"]);
+  });
+
+  it('does not count a chip that is on but has nothing to raise', async () => {
+    await openCombat('franny');
+    const before = names('Action');
+    act(() => useStore.getState().toggleChip('ally-hurt'));
+    expect(chips().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([["I'm in trouble", 'false']]);
+    expect(names('Action')).toEqual(before);
+  });
+
+  it('does not move a row the player positioned by hand', async () => {
+    await openCombat('maya');
+    act(() => useStore.getState().setOrder('combat', [ability('Shield of Faith').key, ability('Healing Word').key]));
+    expect(names('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+    await userEvent.click(chip('Ally is hurt'));
+    expect(chip('Ally is hurt')).toHaveAttribute('aria-pressed', 'true');
+    expect(names('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+  });
+
+  it('turns a chip off on screen when the character takes a Short Rest', async () => {
+    await openCombat('maya');
+    await userEvent.click(chip('Ally is hurt'));
+    expect(names('Bonus Action')).toEqual(['Healing Word', 'Shield of Faith']);
+    act(() => useStore.getState().rest('short'));
+    expect(chip('Ally is hurt')).toHaveAttribute('aria-pressed', 'false');
+    expect(names('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+  });
+
+  it('stays on screen while arranging, and "Edit list" lists the rows in the raised order', async () => {
+    await openCombat('maya');
+    await userEvent.click(chip('Ally is hurt'));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit list' }));
+    expect(chip('Ally is hurt')).toHaveAttribute('aria-pressed', 'true');
+    expect(arranged('Bonus Action')).toEqual(['Healing Word', 'Shield of Faith']);
+    await userEvent.click(chip('Ally is hurt'));
+    expect(arranged('Bonus Action')).toEqual(['Shield of Faith', 'Healing Word']);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('sits under the concentration banner and above the list', async () => {
+    await openCombat('maya');
+    act(() => useStore.getState().use(ability('Shield of Faith'), 'combat'));
+    const banner = screen.getByText('Concentrating on Shield of Faith');
+    const follows = (a: Node, b: Node): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(banner, line())).toBe(true);
+    expect(follows(line(), screen.getByRole('region', { name: 'Action' }))).toBe(true);
+  });
+
+  it('keeps a chip on when the view is left and opened again', async () => {
+    const record = await seed('maya');
+    const { rerender } = render(<CharacterScreen id={record.id} view="combat" />);
+    await screen.findByRole('heading', { name: record.name });
+    await userEvent.click(chip('Lots of enemies'));
+    rerender(<CharacterScreen id={record.id} view="explore" />);
+    expect(screen.queryByRole('group', { name: 'Situation' })).toBeNull();
+    rerender(<CharacterScreen id={record.id} view="combat" />);
+    expect(chip('Lots of enemies')).toHaveAttribute('aria-pressed', 'true');
   });
 });

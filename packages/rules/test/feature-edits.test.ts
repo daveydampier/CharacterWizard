@@ -5,7 +5,7 @@ import { SLUGS, loadRaw, type Slug } from '../../../test-utils/fixtures';
 import {
   applyEdits, defaultViews, diffEdit, editForm, emptyEdits, hiddenByDefault, viewsOf, withHidden,
 } from '../src/edits';
-import { featureAbility, featureGroups, isFeatureKey } from '../src/features';
+import { featureAbility, featureGroups, featureReminder, isFeatureKey } from '../src/features';
 import { applyUse, availability, clampState, emptyPlayState, pools, rest } from '../src/play';
 import { buildSheet, type Sheet } from '../src/sheet';
 import { combatGroups, exploreAbilities } from '../src/views';
@@ -102,7 +102,7 @@ describe('ticking a feature into a view', () => {
   it('lists it in Explore alone when only that box is ticked', () => {
     const base = sheetOf('vlad');
     const sheet = edited(base, { Alert: { inExplore: true } });
-    expect(names(exploreAbilities(sheet))).toEqual([...names(exploreAbilities(base)), 'Alert']);
+    expect(names(exploreAbilities(sheet)).sort()).toEqual([...names(exploreAbilities(base)), 'Alert'].sort());
     expect(names(combatGroups(sheet).passive)).toEqual(names(combatGroups(base).passive));
   });
 
@@ -183,14 +183,15 @@ describe('ticking a feature into a view', () => {
     expect(clampState(state, edited(base, {})).spent).toEqual({});
   });
 
-  it('adds no row for a feature that already has an ability, whatever its edit says', () => {
+  it('adds only a reminder for a feature that already has an ability, whatever else its edit says', () => {
     const base = sheetOf('vlad');
     const lucky = feature(base, 'Lucky');
     expect(lucky.playKeys.length).toBeGreaterThan(0);
     const sheet = edited(base, { Lucky: { inCombat: true, inExplore: true, timing: 'action' } });
-    expect(sheet.abilities).toEqual(base.abilities);
+    expect(sheet.abilities).toEqual([...base.abilities, featureReminder(lucky)]);
     expect(sheet.featureRows[lucky.key]).toBeUndefined();
     expect(sheet.edited).toEqual([]);
+    expect(edited(base, { Lucky: { timing: 'action' } }).abilities).toEqual(base.abilities);
   });
 });
 

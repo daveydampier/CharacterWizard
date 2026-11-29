@@ -112,6 +112,18 @@ describe('sending', () => {
     expect(await hasUnsynced(a.storage)).toBe(false);
   });
 
+  it('never sends what the device keeps for the Combat view, and does not count it as unsynced', async () => {
+    const server = table();
+    const a = device(server, ANN);
+    await a.storage.putCharacter(character('c1'));
+    await a.storage.putItem(item('c1', 'device', 'combat', { data: { chips: ['ally-hurt'] }, dirty: true }));
+    await push(a);
+    expect(await a.remote.pullItems(0)).toEqual([]);
+    expect(await hasUnsynced(a.storage)).toBe(false);
+    // It is still on the device, as it was written.
+    expect(await a.storage.listItems('c1')).toEqual([item('c1', 'device', 'combat', { data: { chips: ['ally-hurt'] }, dirty: true })]);
+  });
+
   it('does not send a character that has no owner yet', async () => {
     const server = table();
     const a = device(server, ANN);

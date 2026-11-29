@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  normaliseCustom, normaliseEdit, normaliseOrder, normalisePlayItem, normaliseRoll, normaliseTurn,
+  normaliseCustom, normaliseDevice, normaliseEdit, normaliseOrder, normalisePlayItem, normaliseRoll, normaliseTurn,
 } from '../src/normalise';
 
 describe('normalisePlayItem', () => {
@@ -158,4 +158,32 @@ describe('normaliseOrder', () => {
   it.each([null, undefined, 'a,b', { 0: 'a' }])('turns %j into an empty order', (data) => {
     expect(normaliseOrder(data)).toEqual([]);
   });
+});
+
+describe('normaliseDevice', () => {
+  it('keeps the chips that are on', () => {
+    expect(normaliseDevice({ chips: ['ally-hurt', 'many-enemies'] })).toEqual({ chips: ['ally-hurt', 'many-enemies'] });
+    expect(normaliseDevice({ chips: [] })).toEqual({ chips: [] });
+  });
+
+  it('puts the chips in the order the app lists them, without repeats', () => {
+    expect(normaliseDevice({ chips: ['many-enemies', 'ally-hurt', 'many-enemies', 'in-trouble', 'ally-hurt'] }))
+      .toEqual({ chips: ['ally-hurt', 'in-trouble', 'many-enemies'] });
+  });
+
+  it('drops a chip name it does not know, and anything that is not text', () => {
+    expect(normaliseDevice({ chips: ['in-trouble', 'on-fire', 7, null, ['ally-hurt'], { chip: 'ally-hurt' }, 'Ally-Hurt'] }))
+      .toEqual({ chips: ['in-trouble'] });
+  });
+
+  it('ignores every other field', () => {
+    expect(normaliseDevice({ chips: ['ally-hurt'], cardFolded: true, spent: { pact: 1 } })).toEqual({ chips: ['ally-hurt'] });
+  });
+
+  it.each([null, undefined, 'ally-hurt', 7, ['ally-hurt'], {}, { chips: 'ally-hurt' }, { chips: { 0: 'ally-hurt' } }, { chips: null }])(
+    'turns %j into no chips',
+    (data) => {
+      expect(normaliseDevice(data)).toEqual({ chips: [] });
+    },
+  );
 });

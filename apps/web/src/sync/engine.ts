@@ -65,7 +65,7 @@ export async function claimLocalCharacters(storage: AppStorage, userId: string):
     for (const item of await storage.listItems(character.id)) {
       const other = theirs.find((i) => i.kind === item.kind && i.key === item.key);
       if (other && !later(item.updatedAt, other.updatedAt)) continue;
-      // A synced item that moves must be sent; the turn never is.
+      // A synced item that moves must be sent; the turn and what the device keeps for itself never are.
       await storage.putItem({ ...item, characterId: id, dirty: isSynced(item.kind) ? true : item.dirty });
     }
     await storage.removeCharacter(character.id);

@@ -1,6 +1,8 @@
 import { arrayMove } from '@dnd-kit/sortable';
 import type { ViewName } from '@cw/model';
-import { combatGroups, exploreAbilities, hiddenByDefault, withHidden, type CombatGroupName, type Sheet } from '@cw/rules';
+import {
+  combatGroups, exploreAbilities, hiddenByDefault, isArranged, withHidden, type CombatGroupName, type Ranking, type Sheet,
+} from '@cw/rules';
 import { useMemo } from 'react';
 import { ArrangeSection } from '../components/ArrangeSection';
 import { HiddenDrawer } from '../components/HiddenDrawer';
@@ -32,27 +34,31 @@ export function moved(keys: string[], activeKey: string, overKey: string): strin
 interface Props {
   view: ViewName;
   sheet: Sheet;
+  /** What Combat's order is worked out from besides the sheet, so the rows are listed as the view shows them. */
+  ranking?: Ranking;
   onDone: () => void;
 }
 
 /**
  * A view while it is being arranged: the same rows under the same headings, each with a handle
  * instead of a Use button. Rows are put in order, edited, hidden and restored here, and abilities
- * of the player's own are added.
+ * of the player's own are added. A group the player has arranged can be given back to the
+ * suggested order.
  */
-export function EditList({ view, sheet, onDone }: Props) {
+export function EditList({ view, sheet, ranking, onDone }: Props) {
   const edits = useStore((s) => s.edits);
   const setEdit = useStore((s) => s.setEdit);
   const setOrder = useStore((s) => s.setOrder);
+  const resetOrder = useStore((s) => s.resetOrder);
   const { edit, add, editor } = useAbilityEdit();
 
   const sections = useMemo(() => {
-    const groups = combatGroups(sheet);
+    const groups = combatGroups(sheet, ranking);
     const all = view === 'combat'
       ? COMBAT_SECTIONS.map(({ group, title }) => ({ title, abilities: groups[group] }))
       : [{ title: 'Abilities', abilities: exploreAbilities(sheet) }];
     return all.filter((section) => section.abilities.length > 0);
-  }, [view, sheet]);
+  }, [view, sheet, ranking]);
 
   /** A feature that D&D Beyond hides starts hidden, so hiding and restoring record only a choice that differs. */
   const setHidden = (key: string, hidden: boolean): void =>
@@ -66,16 +72,20 @@ export function EditList({ view, sheet, onDone }: Props) {
 
   return (
     <div>
-      {sections.map(({ title, abilities }) => (
-        <ArrangeSection
-          key={title}
-          title={title}
-          items={abilities.map((ability) => ({ key: ability.key, label: rowLabel(ability, sheet) }))}
-          onMove={(activeKey, overKey) => reorder(abilities.map((a) => a.key), activeKey, overKey)}
-          onEdit={(key) => edit({ key })}
-          onHide={(key) => setHidden(key, true)}
-        />
-      ))}
+      {sections.map(({ title, abilities }) => {
+        const keys = abilities.map((ability) => ability.key);
+        return (
+          <ArrangeSection
+            key={title}
+            title={title}
+            items={abilities.map((ability) => ({ key: ability.key, label: rowLabel(ability, sheet) }))}
+            onMove={(activeKey, overKey) => reorder(keys, activeKey, overKey)}
+            onEdit={(key) => edit({ key })}
+            onHide={(key) => setHidden(key, true)}
+            onSuggested={isArranged(sheet.layout.order[view], keys) ? () => resetOrder(view, keys) : undefined}
+          />
+        );
+      })}
 
       <HiddenDrawer hidden={sheet.hidden} label={(ability) => rowLabel(ability, sheet)} onRestore={(ability) => setHidden(ability.key, false)} />
 

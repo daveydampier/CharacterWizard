@@ -269,7 +269,9 @@ describe('which views list an ability', () => {
     const sheet = sheetOf('vlad');
     expect(defaultViews(named(sheet, 'Hex'))).toEqual({ combat: true, explore: false });
     expect(defaultViews(named(sheet, 'Misty Step', 'slot'))).toEqual({ combat: true, explore: true });
-    expect(defaultViews(named(sheet, 'Dash'))).toEqual({ combat: true, explore: false });
+    // Dash is tagged movement, which Explore lists. Dodge is tagged defence, which it does not.
+    expect(defaultViews(named(sheet, 'Dash'))).toEqual({ combat: true, explore: true });
+    expect(defaultViews(named(sheet, 'Dodge'))).toEqual({ combat: true, explore: false });
     expect(defaultViews({ ...named(sheet, 'Hex'), timing: 'long' })).toEqual({ combat: false, explore: true });
     expect(defaultViews({ ...named(sheet, 'Hex'), ritual: true })).toEqual({ combat: true, explore: true });
   });
@@ -349,7 +351,7 @@ describe('the editor\'s form', () => {
   it('describes an ability as it stands', () => {
     const sheet = sheetOf('danger');
     expect(editForm(sheet, named(sheet, 'Second Wind'))).toEqual({
-      timing: 'bonus', uses: { max: 3, reset: 'long' }, tags: [], roll: { kind: 'dice', dice: '1d10+9' },
+      timing: 'bonus', uses: { max: 3, reset: 'long' }, tags: ['healing'], roll: { kind: 'dice', dice: '1d10+9' },
       inCombat: true, inExplore: false, hidden: false,
     });
     expect(editForm(sheet, named(sheet, 'Dash')).uses).toBeNull();

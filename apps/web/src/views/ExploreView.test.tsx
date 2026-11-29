@@ -57,7 +57,9 @@ describe('Explore view', () => {
   it('lists out of combat abilities and has no turn tracker', async () => {
     await openExplore('vlad');
     expect(labels('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Phantasmal Force', 'Misty Step (free cast)', 'Magical Cunning',
+      'Phantasmal Force', 'Charm Person', 'Misty Step (pact slot)', 'Misty Step (free cast)', 'Magical Cunning',
+      'Pact of the Blade: Conjure', 'Pact of the Blade: Bond',
+      'Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize',
     ]);
     expect(screen.queryByRole('button', { name: 'Start my turn' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Action: / })).toBeNull();

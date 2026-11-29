@@ -1,14 +1,16 @@
 import { convertCharacter } from '@cw/ddb-import';
-import type { Ability, AbilityEdit, CharacterEdits, CustomAbility, OrderName, PlayState } from '@cw/model';
+import { CHIPS, type Ability, type AbilityEdit, type CharacterEdits, type Chip, type CustomAbility, type OrderName, type PlayState } from '@cw/model';
 import {
   adjustPool, applyEdits, applyUse, buildSheet, clampState, emptyEdits, emptyPlayState, endConcentration,
-  isEmptyEdit, normaliseCustom, normaliseEdit, normaliseOrder, normalisePlayItem, normaliseTurn, pools, rest,
-  startTurn, togglePill, useSummary, withGroupOrder, type PlayItem, type Sheet, type TurnTiming, type ViewMode,
+  isEmptyEdit, normaliseCustom, normaliseDevice, normaliseEdit, normaliseOrder, normalisePlayItem, normaliseTurn, pools,
+  rest, startTurn, togglePill, useSummary, withGroupOrder, withoutGroupOrder,
+  type PlayItem, type Sheet, type TurnTiming, type ViewMode,
 } from '@cw/rules';
 import { create } from 'zustand';
 import { CHARACTER_LIMIT, RemoteError, defaultRemote, type ImportResult, type Profile, type Remote } from './remote';
 import {
-  STATE_KEY, memoryStorage, openStorage, type AppStorage, type StoredCharacter, type StoredItem, type SyncedKind,
+  DEVICE_KEY, STATE_KEY, memoryStorage, openStorage,
+  type AppStorage, type StoredCharacter, type StoredItem, type SyncedKind,
 } from './storage';
 import { characterId, claimLocalCharacters, hasUnsynced, nextStamp, resetCursors, syncOnce } from './sync/engine';
 import { createScheduler, type Scheduler } from './sync/scheduler';
@@ -51,6 +53,11 @@ export interface AppStore {
   /** The open character's edits. */
   edits: CharacterEdits;
   play: PlayState;
+  /**
+   * The open character's situation chips that are on, in the order of `CHIPS`. Kept on this device
+   * only, and empty when no character is open.
+   */
+  chips: Chip[];
   /** False while the open character's saved play state is still being read. Nothing can be changed until it is. */
   loaded: boolean;
   /** One step, held in memory only. */
@@ -68,8 +75,12 @@ export interface AppStore {
    * and `discard` is not true, it does nothing and resolves false.
    */
   signOut(discard?: boolean): Promise<boolean>;
-  /** Asks the account for this user's profile, then syncs. */
-  syncNow(): Promise<void>;
+  /**
+   * Asks the account for this user's profile, then syncs. Resolves true when the account said who
+   * the player is in a round that started after this call, approved or not; false when it could
+   * not be reached, the session has ended or nobody is signed in.
+   */
+  syncNow(): Promise<boolean>;
   listProfiles(): Promise<Profile[]>;
   setApproved(userId: string, approved: boolean): Promise<void>;
   /** Fetches a character from D&D Beyond through the account. Never rejects. */
@@ -79,14 +90,17 @@ export interface AppStore {
   /**
    * Adds a character, or replaces the signed-in player's copy of the same D&D Beyond character.
    * `replaceId` re-imports that character in place, whoever owns it. Null if `raw` is not a
-   * character, nobody is signed in, or the player already has ten.
+   * character (see `isCharacter`), nobody is signed in, or the player already has ten.
    */
   saveImported(raw: unknown, replaceId?: string): Promise<StoredCharacter | null>;
   remove(id: string): Promise<void>;
   open(id: string): Promise<void>;
   use(ability: Ability, mode: ViewMode, slot?: string): void;
   startTurn(): void;
+  /** Takes a rest. It also turns every situation chip off, and undoing the rest does not turn them back on. */
   rest(kind: 'short' | 'long'): void;
+  /** Turns a situation chip on or off for the open character. Saved on this device and never sent. */
+  toggleChip(chip: Chip): void;
   adjust(poolKey: string, delta: number): void;
   togglePill(timing: TurnTiming): void;
   endConcentration(): void;
@@ -99,6 +113,8 @@ export interface AppStore {
   deleteCustom(abilityKey: string): void;
   /** Records the order the player gave one group of a view or of the Features page. `groupKeys` is the whole group, in order. */
   setOrder(view: OrderName, groupKeys: string[]): void;
+  /** Gives one group back to the suggested order: its keys are taken out of the list's order. `groupKeys` is the whole group. */
+  resetOrder(view: OrderName, groupKeys: string[]): void;
 }
 
 /** A key for a new custom ability. */
@@ -113,6 +129,10 @@ let scheduler: Scheduler | null = null;
 let localChanges = 0;
 /** Counts local changes to edits, so a read of them can tell that one happened while it was running. */
 let localEdits = 0;
+/** Counts the rounds with the account that have started. */
+let roundsStarted = 0;
+/** The latest round in which the account said who the player is. Zero when none has. */
+let roundAnswered = 0;
 
 /** One sheet per character: a re-import replaces it and a delete drops it. */
 const sheetCache = new Map<string, { importedAt: string; sheet: Sheet }>();
@@ -128,6 +148,21 @@ export function sheetFor(character: StoredCharacter): Sheet {
 
 /** How many sheets are cached. For tests. */
 export const cachedSheetCount = (): number => sheetCache.size;
+
+/**
+ * True when `raw` is a D&D Beyond character: it converts to something with a name or a class, and
+ * a sheet can be built from it. Never throws, whatever it is given, and stores nothing.
+ */
+export function isCharacter(raw: unknown): boolean {
+  try {
+    const converted = convertCharacter(raw);
+    if (converted.name === '' && converted.classes.length === 0) return false;
+    buildSheet(converted);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const playItem = (state: PlayState): PlayItem => ({ spent: state.spent, concentrationKey: state.concentrationKey });
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -182,13 +217,27 @@ export function editsFrom(items: StoredItem[]): CharacterEdits {
   return edits;
 }
 
+/** The situation chips held in a character's items, checked and repaired. None when nothing is saved. */
+function chipsFrom(items: StoredItem[]): Chip[] {
+  const item = items.find((i) => i.kind === 'device' && i.key === DEVICE_KEY && !i.deleted);
+  return normaliseDevice(item?.data).chips;
+}
+
+/** What the device holds for one character besides its sheet. */
+interface Saved {
+  play: PlayState;
+  edits: CharacterEdits;
+  /** The situation chips that are on. They are this device's own, so a sync never changes them. */
+  chips: Chip[];
+}
+
 /**
- * A character's saved play state and edits. Empty when nothing is saved. Rejects when what is
- * saved cannot be read, so that nobody mistakes an unreadable state for an empty one.
+ * A character's saved play state, edits and chips. Empty when nothing is saved. Rejects when what
+ * is saved cannot be read, so that nobody mistakes an unreadable state for an empty one.
  */
-async function loadSaved(id: string): Promise<{ play: PlayState; edits: CharacterEdits }> {
+async function loadSaved(id: string): Promise<Saved> {
   const items = await storage.listItems(id);
-  return { play: playFrom(items), edits: editsFrom(items) };
+  return { play: playFrom(items), edits: editsFrom(items), chips: chipsFrom(items) };
 }
 
 /**
@@ -218,6 +267,19 @@ async function savePlay(id: string, next: PlayState, previous: PlayState | null)
 }
 
 /**
+ * Saves the situation chips that are on as the character's `device` item, which never syncs.
+ * Stamped and written in one step, as the turn is.
+ */
+function saveChips(id: string, chips: Chip[]): Promise<void> {
+  return storage.updateItem(id, 'device', DEVICE_KEY, (current, character) => (gone(character) ? 'keep' : {
+    put: {
+      characterId: id, kind: 'device', key: DEVICE_KEY, data: { chips },
+      updatedAt: nextStamp(current?.updatedAt), deleted: false, dirty: false,
+    },
+  }));
+}
+
+/**
  * A random version 4 UUID. Browsers offer `crypto.randomUUID` only on secure pages, so a phone
  * reaching the dev server over the local network builds one from random bytes instead.
  */
@@ -236,6 +298,7 @@ const closed = {
   baseSheet: null as Sheet | null,
   edits: emptyEdits(),
   play: emptyPlayState(),
+  chips: [] as Chip[],
   loaded: false,
   undo: null as Undo | null,
 };
@@ -277,6 +340,17 @@ export const useStore = create<AppStore>()((set, get) => {
     void save(savePlay(openId, next, play)).then((synced) => {
       if (synced) changedLocally();
     });
+  };
+
+  /**
+   * Sets the open character's situation chips and saves them on this device. Nothing here syncs,
+   * so this is not a local change, and it leaves the undo step alone.
+   */
+  const changeChips = (next: Chip[]): void => {
+    const { openId, loaded } = get();
+    if (openId === null || !loaded) return;
+    set({ chips: next });
+    void save(saveChips(openId, next));
   };
 
   /**
@@ -335,7 +409,7 @@ export const useStore = create<AppStore>()((set, get) => {
     // The device's copy of the edits is the newest: every edit made here is written as it is
     // made, and a fetched edit replaces one only when it is later. So the edits are read back,
     // and read again if the player made one during the read.
-    let saved: { play: PlayState; edits: CharacterEdits };
+    let saved: Saved;
     let editsSeen: number;
     do {
       editsSeen = localEdits;
@@ -378,8 +452,11 @@ export const useStore = create<AppStore>()((set, get) => {
   const runSync = async (): Promise<void> => {
     const session = get().session;
     if (!session || !remote) return;
+    roundsStarted += 1;
+    const round = roundsStarted;
     try {
       const profile = await remote.profile();
+      roundAnswered = round;
       const before = session.profile;
       if (!same(profile, before)) {
         // What this user may see has changed: fetch from the beginning.
@@ -509,7 +586,11 @@ export const useStore = create<AppStore>()((set, get) => {
     },
 
     async syncNow() {
+      // A round that is already running may have asked the account before this call. The scheduler
+      // runs one more after it, and only a round that started after this call counts.
+      const before = roundsStarted;
       await scheduler?.now();
+      return roundAnswered > before;
     },
 
     async listProfiles() {
@@ -534,9 +615,8 @@ export const useStore = create<AppStore>()((set, get) => {
 
     async saveImported(raw, replaceId) {
       const { session, characters } = get();
-      if (!session) return null;
+      if (!session || !isCharacter(raw)) return null;
       const converted = convertCharacter(raw);
-      if (converted.name === '' && converted.classes.length === 0) return null;
       const ddbId = String(converted.id);
       // An ID of 0 means the JSON had none, so it can never match a stored character.
       const id = replaceId ?? (ddbId === '0' ? newId() : characterId(ddbId, session.userId));
@@ -620,7 +700,7 @@ export const useStore = create<AppStore>()((set, get) => {
         return;
       }
       set({ ...closed, openId: id, sheet: baseSheet, baseSheet });
-      let saved: { play: PlayState; edits: CharacterEdits };
+      let saved: Saved;
       try {
         saved = await loadSaved(id);
       } catch {
@@ -632,7 +712,7 @@ export const useStore = create<AppStore>()((set, get) => {
       // Ignore the answer if the player has already moved to another character.
       if (get().openId !== id) return;
       const sheet = applyEdits(baseSheet, saved.edits);
-      set({ sheet, edits: saved.edits, play: clampState(saved.play, sheet), loaded: true });
+      set({ sheet, edits: saved.edits, play: clampState(saved.play, sheet), chips: saved.chips, loaded: true });
     },
 
     use(ability, mode, slot) {
@@ -654,6 +734,13 @@ export const useStore = create<AppStore>()((set, get) => {
         state: play,
         message: kind === 'long' ? 'Took a Long Rest.' : 'Took a Short Rest.',
       });
+      // A rest ends the fight the chips were about. They are not part of the undo step.
+      if (get().chips.length > 0) changeChips([]);
+    },
+
+    toggleChip(chip) {
+      const { chips } = get();
+      changeChips(CHIPS.filter((c) => (c === chip ? !chips.includes(c) : chips.includes(c))));
     },
 
     // The three manual controls below clear the undo step: undo only ever reverses the last change.
@@ -709,6 +796,13 @@ export const useStore = create<AppStore>()((set, get) => {
     setOrder(view, groupKeys) {
       const { edits } = get();
       const order = withGroupOrder(edits.order[view], groupKeys);
+      if (same(order, edits.order[view])) return;
+      changeEdits({ ...edits, order: { ...edits.order, [view]: order } }, [{ kind: 'order', key: view, data: order }]);
+    },
+
+    resetOrder(view, groupKeys) {
+      const { edits } = get();
+      const order = withoutGroupOrder(edits.order[view], groupKeys);
       if (same(order, edits.order[view])) return;
       changeEdits({ ...edits, order: { ...edits.order, [view]: order } }, [{ kind: 'order', key: view, data: order }]);
     },

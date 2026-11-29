@@ -1,20 +1,35 @@
-import type { Feature } from '@cw/model';
+import type { AbilityEdit, Feature } from '@cw/model';
 import { withHidden } from '@cw/rules';
 import { useState, type FormEvent } from 'react';
 import { useStore } from '../store';
 import { Dialog } from './Dialog';
+import { ShownIn } from './editorFields';
 import { BUTTON, CHECK, PRIMARY } from './fieldStyles';
 import { rowLabel } from './rowLabel';
 
+/** What the form holds: the views the feature is a reminder in, and whether it is hidden. */
+interface Draft {
+  inCombat: boolean;
+  inExplore: boolean;
+  hidden: boolean;
+}
+
 /**
- * The editor for a feature that already has rows in play. Those rows are edited where they are
- * listed, so all this offers is hiding the feature, and it says which rows they are.
+ * The editor for a feature that already has rows in play. Timing, uses, tags and roll belong to
+ * those rows, which are edited where they are listed, and it says which rows they are. What it
+ * offers is showing the feature in a view as a reminder beside them, and hiding it.
  */
 export function FeatureEditor({ feature, onClose }: { feature: Feature; onClose: () => void }) {
   const sheet = useStore((s) => s.sheet);
   const setEdit = useStore((s) => s.setEdit);
   const stored = useStore((s) => s.edits.abilities[feature.key]);
-  const [hidden, setHidden] = useState(false);
+  /** A box is ticked only where the stored edit says so: the app never lists a feature unasked. */
+  const [start] = useState<Draft>(() => ({
+    inCombat: stored?.inCombat === true,
+    inExplore: stored?.inExplore === true,
+    hidden: stored?.hidden ?? feature.hiddenOnSheet,
+  }));
+  const [draft, setDraft] = useState<Draft>(start);
 
   if (!sheet) return null;
 
@@ -26,20 +41,33 @@ export function FeatureEditor({ feature, onClose }: { feature: Feature; onClose:
 
   function save(event: FormEvent): void {
     event.preventDefault();
-    if (hidden) setEdit(feature.key, withHidden(stored, true, feature.hiddenOnSheet));
+    const changed = draft.inCombat !== start.inCombat || draft.inExplore !== start.inExplore || draft.hidden !== start.hidden;
+    if (changed) {
+      // A ticked box is recorded; an unticked one is left out, so an edit with nothing in it is removed.
+      const { inCombat: _combat, inExplore: _explore, ...rest } = stored ?? {};
+      const shown: AbilityEdit = {
+        ...rest,
+        ...(draft.inCombat ? { inCombat: true } : {}),
+        ...(draft.inExplore ? { inExplore: true } : {}),
+      };
+      setEdit(feature.key, withHidden(shown, draft.hidden, feature.hiddenOnSheet));
+    }
     onClose();
   }
 
   return (
     <Dialog title={`Edit ${feature.name}`} onClose={onClose}>
       <form onSubmit={save} noValidate className="mt-3 space-y-4">
+        <ShownIn inCombat={draft.inCombat} inExplore={draft.inExplore} onChange={(change) => setDraft({ ...draft, ...change })} />
+        <p className="text-sm text-slate-600">Ticking a box adds a reminder row under "Always on".</p>
+
         <p className="text-sm text-slate-700">
           {rows.length > 0 ? `In play as: ${rows.join(', ')}.` : 'This feature already has rows in play.'}
-          {' '}Change those rows where they are listed, in Combat or Explore.
+          {' '}Timing, uses, tags and roll are edited on those rows, in Combat or Explore.
         </p>
 
         <label className={CHECK}>
-          <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} className="size-5" />
+          <input type="checkbox" checked={draft.hidden} onChange={(event) => setDraft({ ...draft, hidden: event.target.checked })} className="size-5" />
           <span>Hide this feature</span>
         </label>
 

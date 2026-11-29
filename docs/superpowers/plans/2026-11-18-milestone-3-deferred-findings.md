@@ -6,7 +6,7 @@ See also "Known gaps carried forward" in `2026-11-18-milestone-3-accounts-and-ov
 
 ## Settle in milestone 4 (suggestions)
 
-Found while the plan was being checked.
+Found while the plan was being checked. All five were settled in milestone 4 Part A, Task 9 (spec sections 6 and 10.5), each with tests that fail without the fix. They are listed here as they were found.
 
 - On a full account, pasted JSON that is not a character at all gets the "ten characters" message, because the limit is checked before anything else.
 - The waiting screen says "Still waiting." both when the player is not approved and when the account could not be reached. It cannot tell which.
@@ -121,7 +121,7 @@ Found and left. None blocks merging. The ones to pick up first are at the top.
 
 Editing:
 
-- A feature that already has rows in play is not offered "Shown in" (decided; spec section 5.5). A feat with several parts, only one of which has an ability, cannot be ticked into a view as a reminder of the rest; the player adds a custom ability for that.
+- A feature that already has rows in play is not offered "Shown in" (decided; spec section 5.5). A feat with several parts, only one of which has an ability, cannot be ticked into a view as a reminder of the rest; the player adds a custom ability for that. Changed for milestone 4, on 2026-11-24: such a feature is offered the two "Shown in" boxes and nothing else, and a tick adds a reminder row under "Always on" (spec sections 5.5 and 10.4).
 - The Features page does not show which features the player has ticked into a view. "In play" marks only a feature with abilities of its own.
 - "Back to imported" on a feature that D&D Beyond hides, and that the player had restored, hides it again: for that feature the restoring is itself the edit.
 - A weapon with charges cannot have its charges' maximum corrected in the app. The editor says its charges are on its item.
@@ -191,7 +191,7 @@ Checked from the command line after the owner's steps:
 - The import function is deployed with the platform's own token check off. Not signed in, it answers 401 with `{"status":"unauthorized"}`. It allows a request from the site's address and answers 403 to any other address.
 - The site is live on Cloudflare Pages, built with the project's address and publishable key.
 
-The owner's report on signing in with Discord, becoming the table admin (Step 8) and the device checks (Step 9): "ok tested and everything worked as expected". So Discord sign-in, the Supabase adapter and the database script all work against the real services. The owner was given Step 9's five checks and the offline start check, and has not yet said which of them were run.
+The owner's report on signing in with Discord, becoming the table admin (Step 8) and the device checks (Step 9): "ok tested and everything worked as expected". So Discord sign-in, the Supabase adapter and the database script all work against the real services. The owner was given Step 9's five checks and the offline start check. Asked on 2026-11-24, the owner said all five of Step 9's checks were run: signing in and importing on a phone, a second device, a spent slot crossing devices, approving a player, and the same sheet on both. The offline start was not run.
 
 What Task 13's steps got wrong, found with Supabase CLI 3.2.0. The plan and the README are corrected:
 
@@ -201,10 +201,13 @@ What Task 13's steps got wrong, found with Supabase CLI 3.2.0. The plan and the 
 
 ## Not verified in milestone 3
 
-- Which of Task 13's device checks were run. The owner reported that everything worked, without saying which checks. Ask, then remove each line below that a check covers.
-- The app has not been opened on a real phone. The walk-throughs ran in a desktop browser at 375 by 812 against the in-memory account.
+Updated 2026-11-25. The owner ran Task 13 Step 9's five checks on real devices (see "Task 13: done"), so the app has been opened on a real phone, signed in to and used across two devices. The lines those checks cover are removed. Five of the lines below are for the owner to check on a phone, and milestone 4 Part A's plan carries them as a checklist: the offline start, a finger drag in "Edit list", the iPhone minus sign, how long a tap takes to save, and an edit crossing devices on the live site.
+
+- The automated walk-throughs ran in a desktop browser at 375 by 812 against the in-memory account, not on a phone.
 - Whether Discord sign-in returns to an app installed to an iPhone's home screen. Milestone 5 must check before install is offered.
 - Whether a successful fetch from the character service redirects. An unknown ID answers 403 directly; the import function now follows no redirects.
+- Anything in milestone 4 Part A on a real phone. Its walk-through ran in a desktop browser at 375 by 812 against the in-memory account, with taps made by script. The plan's "The owner's checks on a phone" lists what to look at.
+- The curated list's names for Druid, Monk, Paladin and Ranger, for every feature above the test sheets' levels, and for eleven of the twelve subclasses. Only Life Domain is on a test sheet. A name that does not match does no harm.
 - An offline start, end to end: sign in, wait more than an hour, turn on aeroplane mode, open the app. It should say the changes are waiting, not "Sign in again to sync", and sync by itself within about two minutes of the connection coming back, while the app is on screen (the auth library waits a minute after a renewal fails, then tries every 30 seconds). Tests cover the app's side; the auth library's side was read in its source, not run. Check it in Task 13.
 - What the screen shows between returning from Discord and the sign-in finishing. From the code, the sign-in screen shows again for a moment.
 - Dragging in "Edit list" on a real touch screen. It was checked with a mouse on the finished branch; the tests cover the keyboard and the up and down buttons.
@@ -214,3 +217,41 @@ What Task 13's steps got wrong, found with Supabase CLI 3.2.0. The plan and the 
 - One database test ("gives them a profile: named as on Discord, not approved, not an admin") failed once in a full run while Part B's plan was being built, and passed on three reruns and in every later run. Nothing in Part B touches the database. If it fails again, look at how the test waits for the in-process Postgres.
 - A real feature description on the Features page at phone width. The test sheets' descriptions are placeholders, so long text and wide tables were not seen there. The page uses the same description display as every ability row.
 - Whether D&D Beyond fills in a required level on species traits that are gained later. Every trait on the test sheets has none. The app leaves out a trait whose required level is above the character's.
+
+## Milestone 4, Part A
+
+Found while Part A's plan (`2026-11-25-milestone-4-part-a-tags-and-order.md`) was being built and checked. Smallest first. None blocks merging.
+
+- Two reminder rows with the same name are both called "{name} (feature)". The Fighter fixture has two options named Intelligence that both have rows in play; ticking both into Combat gives two rows with one accessible name. The Features page tells them apart; a view's rows do not.
+- A reminder row's editor is titled "Edit {name}", the same as the editor of its own ability row of that name.
+- The copy of a feature that D&D Beyond hides (the second Rage) has no rows in play, so if the player restores it, it reads "Useful in Combat" beside the Rage that is "In play".
+- Weapon Mastery reads "Useful in Combat" on every class that has it. It is a reminder worth having for some players and noise for others.
+- With a chip on, "Edit list" shows the raised order, and moving a row then fixes that group as shown. The raised order becomes the player's arrangement for it. "Suggested order" undoes it.
+- When the last arranged group is given back to the suggested order, the order item is stored as an empty list, not as deleted.
+- A pasted import now converts the JSON and builds the sheet three times (the screen's check, the store's check, and the sheet itself). It was measured at under a millisecond a time.
+- "Check again" on the waiting screen says "Couldn't reach your account. Try again." when the session has ended for a player whose profile is already known. Signing out and in is what helps there, and only the screen for a profile that is not yet known says so.
+- The quiet first second of "Checking your account" is timed from when the screen appears, not from when the account changes.
+- The tags in the curated list are judgements, and nothing reports a wrong one. Whoever plays a class should read its entries.
+
+### Found by the task reviews and the whole-branch review
+
+- The tag judgements a player of each class should check: Paladin's Channel Divinity is tagged utility only; Weapon Mastery carries damage and control with no timing, so it never adds itself to a view; Monk's Heightened Focus carries three tags; Sorcerer's Subtle Spell is utility and social.
+- "Ally is hurt" also raises healing that only helps the player's own character, such as Second Wind and Wholeness of Body. The tags cannot say "self only". Retagging Second Wind as defence, so that "I'm in trouble" raises it instead, is the owner's call.
+- "Useful in Combat" cannot be dismissed. A player who adds a feature to a view and then takes it out sees the label and "Add to Combat" again, because taking it out stores nothing. Weapon Mastery, above, is one case of this.
+- In Explore the seven actions anyone can do score the same as the player's own utility rows; the player's rows stay ahead only because ties keep list order. An untagged ritual or long ability scores nothing and falls below Utilize.
+- The three chips do not shrink below their text. On a phone narrower than about 340 px (a 320 px iPhone SE of the first generation) the line could scroll sideways. 375 px was checked.
+- A row's name and its "Useful in" label are read as one word by a screen reader ("Danger SenseUseful in Combat"), as the "In play" label already was.
+- A stored "not shown" tick on a feature's reminder is dropped only when something else about the feature is saved. It is harmless: a feature is not shown unless ticked.
+- An item row listed among a class feature's rows in play, if it arrived with no tags, would take the feature's curated tags. Weapons arrive tagged by the import, so no sheet does this today.
+- The chip rule (which tags a chip raises, and "area only") is written twice in `score.ts`, once for the score and once for which chips are useful. A change to one must be made to the other.
+- `usefulIn` does not look at whether a feature is hidden, and its Combat rule ("any tag but utility and social") is written inline rather than named.
+- One test in `curated-features.test.ts` ("gives a timing only to a feature it tags") cannot fail for a tagged entry and its title reads backwards.
+- On the waiting screen, if the account answers but has no profile yet, "Check again" shows nothing. More generally, "Checking your account" never shows whether a retry reached the account.
+- Seen with the in-memory dev account, not investigated: after a reload (the dev account is empty again), a character left on the device from an earlier dev session and not edited since was gone from Home, while the one just edited stayed. It is not Part A's code.
+- `saveChips` writes the device item's data whole, and reading it keeps only the chips. Part B, which adds `cardFolded` to that item, must make the two writes keep each other's field (the plan's Part B outline says so).
+- `NO_RANKING` in `score.ts` is one shared object; nothing changes it today.
+- The README, the plan and spec sections 9.2 and 9.3 say both that a rest does not move a row and that a rest turns the chips off. The code follows 9.3: a rest moves rows only by turning the chips off. The spec's wording should say so when it is next edited.
+
+### For Part B's plan
+
+- A feature with no rows of its own, once the player adds it, becomes a row with no cost and the curated list's tags (Intimidating Presence as a debuff Bonus Action, for example). Part B's candidates would suggest it every turn. Part B's plan should decide whether a row with no cost and no roll can be a candidate.

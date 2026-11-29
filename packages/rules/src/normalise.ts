@@ -1,6 +1,6 @@
 import {
-  ABILITIES, RESET_TYPES, TAGS, TIMINGS,
-  type AbilityEdit, type AbilityName, type CustomAbility, type DamagePart, type PlayState, type ResetType,
+  ABILITIES, CHIPS, RESET_TYPES, TAGS, TIMINGS,
+  type AbilityEdit, type AbilityName, type Chip, type CustomAbility, type DamagePart, type PlayState, type ResetType,
   type Roll, type Tag, type Timing, type TurnState, type UsesEdit,
 } from '@cw/model';
 
@@ -159,4 +159,19 @@ export function normaliseOrder(data: unknown): string[] {
     if (typeof key === 'string' && key !== '' && !out.includes(key)) out.push(key);
   }
   return out;
+}
+
+/** What a device keeps for one character's Combat view and never sends to the account. */
+export interface DeviceState {
+  /** The situation chips that are on. */
+  chips: Chip[];
+}
+
+/**
+ * What the device keeps for the Combat view, as stored. The chips are the names the app knows,
+ * without repeats, in the order of `CHIPS`; anything else is dropped. Other fields are ignored.
+ */
+export function normaliseDevice(data: unknown): DeviceState {
+  const stored = isRecord(data) && Array.isArray(data.chips) ? data.chips : [];
+  return { chips: CHIPS.filter((chip) => stored.includes(chip)) };
 }

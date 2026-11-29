@@ -1,10 +1,11 @@
 import type { Ability } from '@cw/model';
-import { TIMING_LABEL, combatGroups, pools, type Sheet, type TurnTiming } from '@cw/rules';
+import { TIMING_LABEL, combatGroups, pools, usefulChips, type Ranking, type Sheet, type TurnTiming } from '@cw/rules';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AbilityRow } from '../components/AbilityRow';
 import { ConcentrationBanner } from '../components/ConcentrationBanner';
 import { NotesList } from '../components/NotesList';
 import { ResourceChips } from '../components/ResourceChips';
+import { SituationChips } from '../components/SituationChips';
 import { useAbilityEdit } from '../components/useAbilityEdit';
 import { useAbilityUse } from '../components/useAbilityUse';
 import { useStore } from '../store';
@@ -42,6 +43,8 @@ function Folded({ title, count, children }: { title: string; count?: number; chi
 
 export function CombatView({ sheet }: { sheet: Sheet }) {
   const play = useStore((s) => s.play);
+  const chips = useStore((s) => s.chips);
+  const toggleChip = useStore((s) => s.toggleChip);
   const adjust = useStore((s) => s.adjust);
   const togglePill = useStore((s) => s.togglePill);
   const endConcentration = useStore((s) => s.endConcentration);
@@ -49,7 +52,10 @@ export function CombatView({ sheet }: { sheet: Sheet }) {
   const { edit, editor } = useAbilityEdit();
   /** True while the player is arranging the list instead of playing from it. */
   const [arranging, setArranging] = useState(false);
-  const groups = useMemo(() => combatGroups(sheet), [sheet]);
+  /** The chips with something in Combat to raise. Only these are shown, and only these count. */
+  const available = useMemo(() => usefulChips(sheet), [sheet]);
+  const ranking = useMemo<Ranking>(() => ({ chips: chips.filter((chip) => available.includes(chip)) }), [chips, available]);
+  const groups = useMemo(() => combatGroups(sheet, ranking), [sheet, ranking]);
   const allPools = useMemo(() => pools(sheet), [sheet]);
 
   const rows = (abilities: Ability[]): ReactNode =>
@@ -129,7 +135,9 @@ export function CombatView({ sheet }: { sheet: Sheet }) {
 
       <ConcentrationBanner sheet={sheet} concentrationKey={play.concentrationKey} onEnd={endConcentration} />
 
-      {arranging ? <EditList view="combat" sheet={sheet} onDone={() => setArranging(false)} /> : playing}
+      <SituationChips available={available} on={ranking.chips} onToggle={toggleChip} />
+
+      {arranging ? <EditList view="combat" sheet={sheet} ranking={ranking} onDone={() => setArranging(false)} /> : playing}
     </div>
   );
 }

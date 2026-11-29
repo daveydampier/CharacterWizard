@@ -3,7 +3,7 @@ import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, DB_VERSION } from './idb';
 import {
-  idbStorage, memoryStorage, openStorage, serial, type AppStorage, type StoredCharacter, type StoredItem,
+  DEVICE_KEY, idbStorage, memoryStorage, openStorage, serial, type AppStorage, type StoredCharacter, type StoredItem,
 } from './index';
 
 const character = (id: string, over: Partial<StoredCharacter> = {}): StoredCharacter => ({
@@ -63,6 +63,31 @@ describe.each([
     await storage.putItem(item('a', 'turn', 'state', 2));
     await storage.removeItem('a', 'play', 'state');
     expect(await storage.listItems('a')).toEqual([item('a', 'turn', 'state', 2)]);
+  });
+
+  it('stores a device item beside the turn item, and lists, updates and removes it like one', async () => {
+    const storage = await open();
+    await storage.putCharacter(character('a'));
+    await storage.putItem(item('a', 'turn', 'state', { action: true }));
+    await storage.putItem(item('a', 'device', DEVICE_KEY, { chips: ['ally-hurt'] }));
+    expect((await storage.listItems('a')).sort(byKey)).toEqual([
+      item('a', 'device', 'combat', { chips: ['ally-hurt'] }),
+      item('a', 'turn', 'state', { action: true }),
+    ]);
+    await storage.updateItem('a', 'device', DEVICE_KEY, (current, owner) => {
+      expect(current).toEqual(item('a', 'device', 'combat', { chips: ['ally-hurt'] }));
+      expect(owner?.id).toBe('a');
+      return { put: { ...item('a', 'device', DEVICE_KEY, { chips: [] }), dirty: false } };
+    });
+    expect((await storage.listItems()).sort(byKey)).toEqual([
+      { ...item('a', 'device', 'combat', { chips: [] }), dirty: false },
+      item('a', 'turn', 'state', { action: true }),
+    ]);
+    await storage.removeItem('a', 'device', DEVICE_KEY);
+    expect(await storage.listItems('a')).toEqual([item('a', 'turn', 'state', { action: true })]);
+    await storage.putItem(item('a', 'device', DEVICE_KEY, { chips: ['in-trouble'] }));
+    await storage.removeCharacter('a');
+    expect(await storage.listItems()).toEqual([]);
   });
 
   it('removes a character together with its items', async () => {

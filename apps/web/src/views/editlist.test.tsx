@@ -6,7 +6,14 @@ import type { View } from '../router';
 import { CharacterScreen } from '../screens/Character';
 import { useStore } from '../store';
 import { ability, seed } from '../test/helpers';
+import { combatGroups, exploreAbilities } from '@cw/rules';
 import { moved } from './EditList';
+
+/**
+ * What Explore lists after the spells on the level 3 Warlock: two class actions the curated list
+ * tags utility, then the universal actions tagged utility, social or movement.
+ */
+const ANYONE = ['Pact of the Blade: Conjure', 'Pact of the Blade: Bond', 'Dash', 'Disengage', 'Hide', 'Influence', 'Search', 'Study', 'Utilize'];
 
 async function open(slug: Slug, view: View = 'combat') {
   const record = await seed(slug);
@@ -29,6 +36,9 @@ const played = (group: string) =>
   within(screen.getByRole('region', { name: group })).getAllByRole('article').map((a) => a.getAttribute('aria-label'));
 
 const state = () => useStore.getState();
+const sheetMissing = (): never => {
+  throw new Error('no character is open');
+};
 
 describe('moved', () => {
   it('puts the dragged key where the key it was dropped on is', () => {
@@ -104,7 +114,7 @@ describe('Edit list', () => {
     expect(played('Bonus Action')).toEqual([
       'Misty Step (free cast)', 'Misty Step (pact slot)', 'Hex', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond',
     ]);
-    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Wurms Claw - Axe']);
+    expect(played('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
   });
 
   it('disables moving the first row up and the last row down', async () => {
@@ -121,16 +131,16 @@ describe('Edit list', () => {
 
   it('keeps an order for each view: arranging Combat leaves Explore alone, and the other way round', async () => {
     const { show } = await open('vlad');
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Charm Person', 'Phantasmal Force']);
+    expect(played('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
     await arrange();
-    await tap('Move Phantasmal Force up');
+    await tap('Move Phantasmal Force down');
     await done();
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Phantasmal Force', 'Charm Person']);
+    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
 
     show('explore');
     await screen.findByRole('region', { name: 'Out of combat abilities' });
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Phantasmal Force', 'Misty Step (free cast)', 'Magical Cunning',
+      'Phantasmal Force', 'Charm Person', 'Misty Step (pact slot)', 'Misty Step (free cast)', 'Magical Cunning', ...ANYONE,
     ]);
     await arrange();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Abilities']);
@@ -138,17 +148,17 @@ describe('Edit list', () => {
     await tap('Move Magical Cunning up');
     await tap('Move Magical Cunning up');
     expect(arranged('Abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)',
+      'Phantasmal Force', 'Charm Person', 'Magical Cunning', 'Misty Step (pact slot)', 'Misty Step (free cast)', ...ANYONE,
     ]);
     await done();
     expect(played('Out of combat abilities')).toEqual([
-      'Charm Person', 'Misty Step (pact slot)', 'Magical Cunning', 'Phantasmal Force', 'Misty Step (free cast)',
+      'Phantasmal Force', 'Charm Person', 'Magical Cunning', 'Misty Step (pact slot)', 'Misty Step (free cast)', ...ANYONE,
     ]);
-    expect(state().edits.order.explore).toHaveLength(5);
+    expect(state().edits.order.explore).toHaveLength(14);
 
     show('combat');
     await screen.findByRole('region', { name: 'Action' });
-    expect(played('Action').filter((n) => n === 'Charm Person' || n === 'Phantasmal Force')).toEqual(['Phantasmal Force', 'Charm Person']);
+    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
     expect(played('Bonus Action')[0]).toBe('Hex');
   });
 
@@ -223,14 +233,14 @@ describe('Edit list', () => {
   it('arranges and hides the universal actions like any other row', async () => {
     await open('vlad');
     await arrange();
-    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Attack', 'Dash', 'Disengage']);
-    await tap('Move Dash up');
+    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Attack', 'Help', 'Disengage']);
+    await tap('Move Help up');
     await tap('Hide Disengage');
-    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Dash', 'Attack', 'Dodge']);
+    expect(arranged('Anyone can do this').slice(0, 3)).toEqual(['Help', 'Attack', 'Dodge']);
     await done();
     const universal = screen.getByText('Anyone can do this').closest('details');
     if (!universal) throw new Error('no universal group');
-    expect(within(universal).getAllByRole('article').map((a) => a.getAttribute('aria-label')).slice(0, 3)).toEqual(['Dash', 'Attack', 'Dodge']);
+    expect(within(universal).getAllByRole('article').map((a) => a.getAttribute('aria-label')).slice(0, 3)).toEqual(['Help', 'Attack', 'Dodge']);
   });
 
   it('opens the editor from a row, and shows the change in the list', async () => {
@@ -256,11 +266,116 @@ describe('Edit list', () => {
 
   it('is reached from Explore even when no ability is listed there', async () => {
     await open('franny', 'explore');
-    for (const name of ['Beast Sense', 'Speak with Animals']) state().setEdit(ability(name).key, { inExplore: false });
+    for (const row of exploreAbilities(state().sheet ?? sheetMissing())) state().setEdit(row.key, { inExplore: false });
     await arrange();
     expect(screen.queryByRole('region')).toBeNull();
     await done();
     expect(screen.getByText('Nothing on this sheet is marked for use outside combat.')).toBeInTheDocument();
+  });
+});
+
+describe('"Suggested order"', () => {
+  const suggested = (section?: string) =>
+    screen.queryByRole('button', { name: section === undefined ? /^Suggested order/ : `Suggested order for ${section}` });
+  const BONUS = ['Hex', 'Misty Step (pact slot)', 'Misty Step (free cast)', 'Pact of the Blade: Conjure', 'Pact of the Blade: Bond'];
+  const keysOf = (group: 'action' | 'bonus'): string[] =>
+    combatGroups(useStore.getState().baseSheet ?? sheetMissing())[group].map((a) => a.key);
+
+  it('is not offered before anything is arranged', async () => {
+    await open('vlad');
+    await arrange();
+    expect(suggested()).toBeNull();
+  });
+
+  it('is offered for the group the player arranged, and for no other', async () => {
+    await open('vlad');
+    await arrange();
+    await tap('Move Hex down');
+    const offered = suggested('Bonus Action');
+    expect(offered).toBeInTheDocument();
+    expect(offered).toHaveTextContent(/^Suggested order$/);
+    expect(within(screen.getByRole('region', { name: 'Bonus Action' })).getByRole('button', { name: 'Suggested order for Bonus Action' })).toBe(offered);
+    expect(suggested('Action')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Suggested order/ })).toHaveLength(1);
+  });
+
+  it('puts the group back in suggested order, goes away, and keeps another arranged group as it is', async () => {
+    await open('vlad');
+    const bonus = keysOf('bonus');
+    const action = keysOf('action');
+    await arrange();
+    await tap('Move Phantasmal Force down');
+    await tap('Move Hex down');
+    expect(arranged('Bonus Action')[0]).toBe('Misty Step (pact slot)');
+    expect(state().edits.order.combat.filter((key) => bonus.includes(key))).toHaveLength(bonus.length);
+
+    await tap('Suggested order for Bonus Action');
+    expect(arranged('Bonus Action')).toEqual(BONUS);
+    expect(suggested('Bonus Action')).toBeNull();
+    expect(suggested('Action')).toBeInTheDocument();
+    expect(state().edits.order.combat.filter((key) => bonus.includes(key))).toEqual([]);
+    expect(state().edits.order.combat).toEqual([action[1], action[0], ...action.slice(2)]);
+    expect(arranged('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
+    await done();
+    expect(played('Bonus Action')).toEqual(BONUS);
+    expect(played('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Phantasmal Force']);
+  });
+
+  it('is offered again after the group is arranged again', async () => {
+    await open('vlad');
+    await arrange();
+    await tap('Move Hex down');
+    await tap('Suggested order for Bonus Action');
+    expect(state().edits.order.combat).toEqual([]);
+    await tap('Move Pact of the Blade: Bond up');
+    expect(suggested('Bonus Action')).toBeInTheDocument();
+  });
+
+  it('is still offered when the view is arranged again later', async () => {
+    await open('vlad');
+    await arrange();
+    await tap('Move Hex down');
+    await done();
+    await arrange();
+    expect(suggested('Bonus Action')).toBeInTheDocument();
+  });
+
+  it('works in Explore for its one section', async () => {
+    await open('vlad', 'explore');
+    await arrange();
+    expect(suggested()).toBeNull();
+    const before = arranged('Abilities');
+    await tap('Move Magical Cunning up');
+    expect(arranged('Abilities')).not.toEqual(before);
+    expect(state().edits.order.explore).toHaveLength(before.length);
+    await tap('Suggested order for Abilities');
+    expect(arranged('Abilities')).toEqual(before);
+    expect(state().edits.order.explore).toEqual([]);
+    expect(suggested()).toBeNull();
+  });
+
+  it('leaves the other view\'s order alone', async () => {
+    const { show } = await open('vlad');
+    await arrange();
+    await tap('Move Phantasmal Force down');
+    await done();
+    const combat = state().edits.order.combat;
+    show('explore');
+    await screen.findByRole('region', { name: 'Out of combat abilities' });
+    await arrange();
+    // Phantasmal Force is in Explore too, and Combat's arrangement of it does not count here.
+    expect(suggested()).toBeNull();
+    await tap('Move Phantasmal Force down');
+    await tap('Suggested order for Abilities');
+    expect(state().edits.order.combat).toEqual(combat);
+  });
+
+  it('is not offered on the Features page, which keeps the sheet\'s order', async () => {
+    await open('vlad', 'features');
+    await arrange();
+    await tap('Move Alert down');
+    expect(state().edits.order.features.length).toBeGreaterThan(0);
+    expect(suggested()).toBeNull();
   });
 });
 
@@ -289,7 +404,7 @@ describe('dragging with the keyboard', () => {
     await userEvent.keyboard('[ArrowDown]');
     await userEvent.keyboard('[Space]');
     expect(arranged('Bonus Action').slice(0, 3)).toEqual(['Misty Step (pact slot)', 'Misty Step (free cast)', 'Hex']);
-    expect(arranged('Action').slice(0, 2)).toEqual(['Wurms Claw - Sword', 'Wurms Claw - Axe']);
+    expect(arranged('Action').slice(0, 2)).toEqual(['Phantasmal Force', 'Wurms Claw - Sword']);
     await done();
     expect(played('Bonus Action').slice(0, 3)).toEqual(['Misty Step (pact slot)', 'Misty Step (free cast)', 'Hex']);
   });

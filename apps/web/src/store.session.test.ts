@@ -357,6 +357,105 @@ describe('syncing', () => {
   });
 });
 
+describe('syncNow says whether the account answered who the player is', () => {
+  it('is true when it answered, whether or not the player is approved', async () => {
+    const server = testServer();
+    server.addUser('user-new', 'Nell');
+    await state().init(memoryStorage(), testRemote(server));
+    expect(await state().syncNow()).toBe(true);
+    await state().init(memoryStorage(), server.remote({ userId: 'user-new' }));
+    expect(state().session?.profile?.approved).toBe(false);
+    expect(await state().syncNow()).toBe(true);
+  });
+
+  it('is false while the account cannot be reached, and true again once it can', async () => {
+    const server = testServer();
+    await state().init(memoryStorage(), testRemote(server));
+    server.offline = true;
+    expect(await state().syncNow()).toBe(false);
+    expect(await state().syncNow()).toBe(false);
+    server.offline = false;
+    expect(await state().syncNow()).toBe(true);
+  });
+
+  it('is false when the session has ended, and when nobody is signed in', async () => {
+    const remote = testRemote();
+    await state().init(memoryStorage(), remote);
+    await remote.signOut();
+    expect(await state().syncNow()).toBe(false);
+    expect(state().syncState).toBe('signin');
+    await state().init(memoryStorage(), testServer().remote());
+    expect(state().session).toBeNull();
+    expect(await state().syncNow()).toBe(false);
+  });
+
+  it('is true when the account answered but the rest of the round failed', async () => {
+    const inner = testRemote();
+    let fail = false;
+    const remote: Remote = {
+      ...inner,
+      pullCharacters: (afterRev) => (fail ? Promise.reject(new RemoteError('offline')) : inner.pullCharacters(afterRev)),
+    };
+    await state().init(memoryStorage(), remote);
+    fail = true;
+    expect(await state().syncNow()).toBe(true);
+    expect(state().syncState).toBe('waiting');
+  });
+
+  it('does not count an answer from a round that was already running when it was asked', async () => {
+    const server = testServer();
+    const inner = testRemote(server);
+    let hold = false;
+    let release: () => void = () => undefined;
+    const remote: Remote = {
+      ...inner,
+      async profile() {
+        const profile = await inner.profile();
+        if (hold) await new Promise<void>((resolve) => { release = resolve; });
+        return profile;
+      },
+    };
+    await state().init(memoryStorage(), remote);
+    // A round starts and the account answers it, but the answer is held on its way back.
+    hold = true;
+    const first = state().syncNow();
+    await settle();
+    // The connection goes. A second request joins the running round and gets one more after it.
+    hold = false;
+    server.offline = true;
+    const second = state().syncNow();
+    release();
+    expect(await first).toBe(true);
+    expect(await second).toBe(false);
+  });
+
+  it('counts the round that runs after the one it joined', async () => {
+    const inner = testRemote();
+    let hold = false;
+    let release: () => void = () => undefined;
+    const remote: Remote = {
+      ...inner,
+      async profile() {
+        if (!hold) return inner.profile();
+        hold = false;
+        await new Promise<void>((resolve) => { release = resolve; });
+        throw new RemoteError('offline');
+      },
+    };
+    await state().init(memoryStorage(), remote);
+    // A round starts and is held; it will find that it cannot reach the account.
+    hold = true;
+    const first = state().syncNow();
+    await settle();
+    // A second request joins it, and the round that follows reaches the account.
+    const second = state().syncNow();
+    release();
+    expect(await second).toBe(true);
+    // That later round also started after the first request was made.
+    expect(await first).toBe(true);
+  });
+});
+
 describe('the ten-character limit', () => {
   const fill = async (storage: AppStorage) => {
     for (let i = 1; i <= CHARACTER_LIMIT; i += 1) await storage.putCharacter(stored(`ddb-${i}-user-test`, { ddbId: String(i) }));

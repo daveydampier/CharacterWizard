@@ -2,11 +2,17 @@
 export const SYNCED_KINDS = ['play', 'edit', 'custom', 'order'] as const;
 export type SyncedKind = (typeof SYNCED_KINDS)[number];
 
-/** `turn` (the Action, Bonus Action and Reaction pills) never leaves the device. */
-export type ItemKind = SyncedKind | 'turn';
+/**
+ * Two kinds never leave the device: `turn` (the Action, Bonus Action and Reaction pills) and
+ * `device` (what this device keeps for a character's Combat view: the situation chips that are on).
+ */
+export type ItemKind = SyncedKind | 'turn' | 'device';
 
 /** The key of the one `play` item and the one `turn` item each character has. */
 export const STATE_KEY = 'state';
+
+/** The key of the one `device` item each character has. */
+export const DEVICE_KEY = 'combat';
 
 /** One imported character. Mirrors a row of the `characters` table. */
 export interface StoredCharacter {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { emptyPlayState } from '@cw/rules';
 import { loadRaw } from '../../../test-utils/fixtures';
 import { memoryStorage, type AppStorage } from './storage';
-import { cachedSheetCount, sheetFor, useStore } from './store';
+import { cachedSheetCount, isCharacter, sheetFor, useStore } from './store';
 import { syncOnce } from './sync/engine';
 import { ability, putSavedPlay, rawWithId, savedPlay, seed, testRemote, testServer } from './test/helpers';
 
@@ -39,6 +39,49 @@ describe('init', () => {
     const broken: AppStorage = { ...memoryStorage(), listCharacters: async () => { throw new Error('blocked'); } };
     await state().init(broken, testRemote());
     expect(state()).toMatchObject({ ready: true, persistent: false, characters: [] });
+  });
+});
+
+describe('isCharacter', () => {
+  it('is true for a character, with or without the envelope D&D Beyond wraps it in', () => {
+    expect(isCharacter(loadRaw('vlad'))).toBe(true);
+    expect(isCharacter(loadRaw('vlad').data)).toBe(true);
+  });
+
+  it('is true for JSON with a name or a class, as saving it needs', () => {
+    expect(isCharacter({ data: { id: 7, name: 'Blank' } })).toBe(true);
+    const raw = loadRaw('vlad');
+    raw.data.name = '';
+    expect(isCharacter(raw)).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['an object that is not a character', { hello: 'world' }],
+    ['an envelope with nothing in it', { data: null }],
+    ['text', 'nonsense'],
+    ['a number', 42],
+    ['a list', [1, 2, 3]],
+    ['null', null],
+    ['nothing', undefined],
+  ])('is false for %s, and does not throw', (_name, raw) => {
+    expect(isCharacter(raw)).toBe(false);
+  });
+
+  it('is false, and does not throw, for a character whose sheet cannot be built', () => {
+    sheetBuild.fails = true;
+    try {
+      expect(isCharacter(loadRaw('vlad'))).toBe(false);
+    } finally {
+      sheetBuild.fails = false;
+    }
+  });
+
+  it('needs nobody signed in and stores nothing', async () => {
+    await state().init(memoryStorage(), testServer().remote());
+    expect(state().session).toBeNull();
+    expect(isCharacter(loadRaw('vlad'))).toBe(true);
+    expect(state().characters).toEqual([]);
+    expect(cachedSheetCount()).toBe(0);
   });
 });
 
